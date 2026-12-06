@@ -10,7 +10,7 @@ const NAV_ITEMS = [
   { label: "Dashboard", href: "/" as string | null, icon: LayoutDashboard, badge: null },
   { label: "Inventory", href: "/inventory" as string | null, icon: Server, badge: null },
   { label: "Requests", href: "/requests" as string | null, icon: ClipboardList, badge: null },
-  { label: "Drift", href: null, icon: TriangleAlert, badge: "F6" },
+  { label: "Drift", href: "/drift" as string | null, icon: TriangleAlert, badge: null },
   { label: "Assistant", href: null, icon: Bot, badge: "F7" },
 ] as const;
 

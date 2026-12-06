@@ -1,7 +1,9 @@
 import { Database, MonitorSmartphone, Network, Server } from "lucide-react";
 
 import { ApiStatusCard } from "@/components/api-status-card";
+import { DriftListPanel } from "@/components/drift/drift-list-panel";
 import { Hero } from "@/components/hero";
+import { MetricsPanel } from "@/components/metrics/metrics-panel";
 
 const DOMAINS = [
   {
@@ -44,6 +46,10 @@ export default function HomePage() {
             </p>
           </div>
         </article>
+      </section>
+      <section className="mx-auto grid max-w-6xl gap-4 px-4 pb-14 sm:px-6 lg:grid-cols-2">
+        <MetricsPanel />
+        <DriftListPanel />
       </section>
     </>
   );
