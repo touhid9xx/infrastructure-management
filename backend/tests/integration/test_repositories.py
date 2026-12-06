@@ -12,6 +12,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_asyn
 from sqlalchemy.pool import StaticPool
 
 from backend.domain.entities import (
+    DriftFinding,
     ManagedNode,
     NodeRelationship,
     ProvisioningRequest,
@@ -19,12 +20,14 @@ from backend.domain.entities import (
 )
 from backend.domain.value_objects import (
     Capability,
+    DriftSeverity,
     Intent,
     NodeStatus,
     RelationshipType,
     RequestState,
     TenantId,
 )
+from backend.infrastructure.repositories.sqlalchemy_drift import SqlAlchemyDriftRepository
 from backend.infrastructure.repositories.sqlalchemy_inventory import (
     Base,
     SqlAlchemyInventoryRepository,
@@ -225,3 +228,34 @@ async def test_request_list_filters(
     assert len(await repo.list(tenant_id=TenantId("t1"))) == 1
     approving = await repo.list(state=RequestState.APPROVING)
     assert [req.id for req in approving] == [second.id]
+
+
+async def test_drift_finding_roundtrip_and_open_list(
+    session_factory: async_sessionmaker[AsyncSession],
+) -> None:
+    inventory = SqlAlchemyInventoryRepository(session_factory)
+    node = _node("sw1", "t1", {Capability.NETWORK})
+    await inventory.save(node)
+    drifts = SqlAlchemyDriftRepository(session_factory)
+    finding = DriftFinding.create(
+        node_id=node.id,
+        capability=Capability.NETWORK,
+        field="vendor",
+        desired="cisco_ios",
+        actual="juniper",
+        severity=DriftSeverity.WARN,
+    )
+    await drifts.save(finding)
+
+    loaded = await drifts.get(finding.id)
+    assert loaded is not None
+    assert loaded.desired == "cisco_ios"
+    assert loaded.actual == "juniper"
+    assert loaded.severity is DriftSeverity.WARN
+    assert [f.id for f in await drifts.list_open_for_node(node.id)] == [finding.id]
+    assert [f.id for f in await drifts.list(severity=DriftSeverity.WARN)] == [finding.id]
+    assert await drifts.list(severity=DriftSeverity.CRITICAL) == []
+
+    loaded.resolve()
+    await drifts.save(loaded)
+    assert await drifts.list_open_for_node(node.id) == []

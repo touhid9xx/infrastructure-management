@@ -1,25 +1,106 @@
-"""Worker entry (SPE): builds the SAME Container as the API.
+"""Celery worker entry (SPE): builds the SAME Container as the API and
+registers the task bodies. Run inside Docker on Windows (prefork pool is
+unreliable natively):
 
-B1: placeholder only. The Celery app + tasks land in B6 and run inside
-Docker (prefork is unreliable on native Windows); this entry point is what
-Dockerfile.worker invokes. Until then it exits loudly instead of silently
-doing nothing."""
+  celery -A backend.composition.worker:celery_app worker -B --loglevel=info
+
+The *_by_id helpers are the testable async cores; the Celery tasks
+registered in celery_queue.register_tasks are thin asyncio.run wrappers.
+"""
 
 from __future__ import annotations
 
+from typing import Any
+from uuid import UUID
+
+from celery import Celery
+
+from backend.application.use_cases.execute_request import ExecuteRequestUseCase
+from backend.application.use_cases.reconcile_node import ReconcileNodeUseCase
 from backend.composition.container import Container, build_container
 from backend.core.config import Settings, load_settings
+from backend.core.logging import configure_logging
+from backend.infrastructure.external.celery_queue import create_celery_app, register_tasks
 
 
 def build_worker_container(settings: Settings | None = None) -> Container:
     return build_container(settings or load_settings())
 
 
-def main() -> None:
-    raise SystemExit(
-        "Celery worker is wired in BACKEND-B6 (Dockerfile.worker). "
-        "B1 intentionally has no tasks to run."
+def _require(repo: Any, name: str) -> Any:
+    if repo is None:
+        raise RuntimeError(f"container.{name} is not wired")
+    return repo
+
+
+async def execute_request_by_id(request_id: str, container: Container) -> dict[str, str]:
+    use_case = ExecuteRequestUseCase(
+        _require(container.request_repo, "request_repo"),
+        _require(container.driver_registry, "driver_registry"),
+        container.event_bus,
     )
+    request = await use_case(UUID(request_id))
+    return {"request_id": str(request.id), "state": request.state.value}
+
+
+async def reconcile_node_by_id(node_id: str, container: Container) -> dict[str, Any]:
+    use_case = ReconcileNodeUseCase(
+        _require(container.inventory_repo, "inventory_repo"),
+        _require(container.drift_repo, "drift_repo"),
+        _require(container.node_enumerator, "node_enumerator"),
+    )
+    findings = await use_case(UUID(node_id))
+    return {"node_id": node_id, "findings_created": len(findings)}
+
+
+async def reconcile_all_nodes(container: Container) -> dict[str, Any]:
+    inventory = _require(container.inventory_repo, "inventory_repo")
+    nodes = await inventory.list()
+    total = 0
+    for node in nodes:
+        result = await reconcile_node_by_id(str(node.id), container)
+        total += int(result["findings_created"])
+    return {"nodes": len(nodes), "findings_created": total}
+
+
+def build_celery_app(settings: Settings | None = None) -> Celery:
+    resolved = settings or load_settings()
+    configure_logging(resolved.log_level)
+
+    # Fresh container per task invocation: each task runs under its own
+    # asyncio.run() loop, and asyncpg engines are loop-bound — a cached
+    # container's second task dies with "attached to a different loop".
+    async def _execute(request_id: str) -> dict[str, str]:
+        container = build_worker_container(resolved)
+        try:
+            return await execute_request_by_id(request_id, container)
+        finally:
+            await container.dispose()
+
+    async def _reconcile(node_id: str) -> dict[str, Any]:
+        container = build_worker_container(resolved)
+        try:
+            return await reconcile_node_by_id(node_id, container)
+        finally:
+            await container.dispose()
+
+    async def _reconcile_all() -> dict[str, Any]:
+        container = build_worker_container(resolved)
+        try:
+            return await reconcile_all_nodes(container)
+        finally:
+            await container.dispose()
+
+    app = create_celery_app(resolved.redis_broker_url, resolved.redis_broker_url)
+    register_tasks(app, _execute, _reconcile, _reconcile_all)
+    return app
+
+
+celery_app = build_celery_app()
+
+
+def main() -> None:
+    celery_app.worker_main(["worker", "-B", "--loglevel=info"])
 
 
 if __name__ == "__main__":

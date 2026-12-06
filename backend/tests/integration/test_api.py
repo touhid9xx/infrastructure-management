@@ -16,11 +16,12 @@ from redis.asyncio import Redis
 
 from backend.composition.container import Container
 from backend.core.config import Settings
-from backend.domain.entities import ManagedNode, NodeRelationship
-from backend.domain.value_objects import Capability, RelationshipType, TenantId
+from backend.domain.entities import DriftFinding, ManagedNode, NodeRelationship
+from backend.domain.value_objects import Capability, DriftSeverity, RelationshipType, TenantId
 from backend.infrastructure.external.redis_metrics import RedisMetricsStream
 from backend.tests.conftest import (
     FakeCache,
+    FakeDriftRepository,
     FakeEventBus,
     FakeInventoryRepository,
     FakeRequestRepository,
@@ -61,6 +62,7 @@ def api_client(
     fake_request_repo: FakeRequestRepository,
     fake_event_bus: FakeEventBus,
     fake_task_queue: FakeTaskQueue,
+    fake_drift_repo: FakeDriftRepository,
 ) -> Iterator[TestClient]:
     event_stream = FakeEventStream(
         [
@@ -87,6 +89,7 @@ def api_client(
             cache=FakeCache(),
             inventory_repo=fake_inventory_repo,
             request_repo=fake_request_repo,
+            drift_repo=fake_drift_repo,
             event_bus=fake_event_bus,
             event_stream=event_stream,
             metrics_stream=FakeMetricsStream(),
@@ -296,3 +299,63 @@ async def test_redis_metrics_stream_yields_published_frames() -> None:
     finally:
         await agen.aclose()
         await client.aclose()
+
+
+def test_drift_list_and_accept_actual_resolve(
+    api_client: TestClient,
+    fake_drift_repo: FakeDriftRepository,
+    fake_inventory_repo: FakeInventoryRepository,
+) -> None:
+    sw, _nas = _seed_inventory(fake_inventory_repo)
+    finding = DriftFinding.create(
+        node_id=sw.id,
+        capability=Capability.NETWORK,
+        field="vendor",
+        desired="cisco_ios",
+        actual="juniper",
+        severity=DriftSeverity.WARN,
+    )
+    asyncio.run(fake_drift_repo.save(finding))
+
+    listed = api_client.get("/api/v1/drift", params={"node_id": str(sw.id)})
+    assert listed.status_code == 200
+    assert [f["id"] for f in listed.json()] == [str(finding.id)]
+    assert listed.json()[0]["desired"] == "cisco_ios"
+
+    resolved = api_client.post(
+        f"/api/v1/drift/{finding.id}/resolve", json={"resolution": "accept_actual"}
+    )
+    assert resolved.status_code == 200
+    body = resolved.json()
+    assert body["finding"]["resolved_at"] is not None
+    assert body["provisioning_request_id"] is None
+
+
+def test_drift_enforce_desired_creates_provisioning_request(
+    api_client: TestClient,
+    fake_drift_repo: FakeDriftRepository,
+    fake_inventory_repo: FakeInventoryRepository,
+) -> None:
+    sw, _nas = _seed_inventory(fake_inventory_repo)
+    finding = DriftFinding.create(
+        node_id=sw.id,
+        capability=Capability.NETWORK,
+        field="model",
+        desired="C9300",
+        actual="C9200",
+        severity=DriftSeverity.WARN,
+    )
+    asyncio.run(fake_drift_repo.save(finding))
+
+    response = api_client.post(
+        f"/api/v1/drift/{finding.id}/resolve", json={"resolution": "enforce_desired"}
+    )
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["provisioning_request_id"] is not None
+    assert body["finding"]["resolved_at"] is None  # stays open until reconcile sees the fix
+    created = api_client.get(f"/api/v1/requests/{body['provisioning_request_id']}")
+    assert created.status_code == 200
+    assert created.json()["action"] == "enforce_desired"
+    assert created.json()["requester"] == "drift-reconciler"

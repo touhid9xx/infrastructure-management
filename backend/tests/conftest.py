@@ -18,8 +18,13 @@ from fastapi.testclient import TestClient
 
 from backend.composition.app_factory import create_app
 from backend.core.config import Settings
-from backend.domain.entities import ManagedNode, NodeRelationship, ProvisioningRequest
-from backend.domain.value_objects import Capability, Intent, TenantId
+from backend.domain.entities import (
+    DriftFinding,
+    ManagedNode,
+    NodeRelationship,
+    ProvisioningRequest,
+)
+from backend.domain.value_objects import Capability, DriftSeverity, Intent, TenantId
 
 
 @pytest.fixture()
@@ -103,6 +108,36 @@ class FakeRequestRepository:
         return requests
 
 
+class FakeDriftRepository:
+    def __init__(self) -> None:
+        self.findings: dict[UUID, DriftFinding] = {}
+
+    async def save(self, finding: DriftFinding) -> None:
+        self.findings[finding.id] = finding
+
+    async def get(self, finding_id: UUID) -> DriftFinding | None:
+        return self.findings.get(finding_id)
+
+    async def list_open_for_node(self, node_id: UUID) -> list[DriftFinding]:
+        return [
+            finding
+            for finding in self.findings.values()
+            if finding.node_id == node_id and finding.is_open
+        ]
+
+    async def list(
+        self,
+        node_id: UUID | None = None,
+        severity: DriftSeverity | None = None,
+    ) -> list[DriftFinding]:
+        findings = list(self.findings.values())
+        if node_id is not None:
+            findings = [f for f in findings if f.node_id == node_id]
+        if severity is not None:
+            findings = [f for f in findings if f.severity == severity]
+        return findings
+
+
 class FakeCache:
     def __init__(self) -> None:
         self.store: dict[str, tuple[str, int]] = {}
@@ -164,6 +199,11 @@ def fake_inventory_repo() -> FakeInventoryRepository:
 @pytest.fixture()
 def fake_request_repo() -> FakeRequestRepository:
     return FakeRequestRepository()
+
+
+@pytest.fixture()
+def fake_drift_repo() -> FakeDriftRepository:
+    return FakeDriftRepository()
 
 
 @pytest.fixture()

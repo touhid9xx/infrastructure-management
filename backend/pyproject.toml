@@ -7,8 +7,8 @@ name = "infrastructure-management-backend"
 version = "0.1.0"
 description = "IT Infrastructure Management Platform (onion architecture, SPE wiring)"
 requires-python = ">=3.12"
-# Incremental by stage. Later stages add: confluent-kafka (B3), celery (B6),
-# langchain-ollama as an optional extra (assistant stage).
+# Incremental by stage. Later stages add: langchain-ollama as an optional
+# extra (assistant stage). Celery arrived in B6 (worker runs in Docker).
 dependencies = [
     "fastapi>=0.115,<1",
     "uvicorn[standard]>=0.30,<1",
@@ -22,6 +22,11 @@ dependencies = [
     "asyncpg>=0.29,<1",
     "alembic>=1.13,<2",
     "confluent-kafka>=2.4,<3",
+    # [redis] extra: kombu's Redis transport needs redis-py + packaging
+    # (packaging is imported by kombu.transport.redis but declared by
+    # neither celery nor redis — the slim Docker image exposed this).
+    "celery[redis]>=5.6,<6",
+    "packaging>=24",
 ]
 
 [project.optional-dependencies]
@@ -96,6 +101,11 @@ mypy_path = ".."
 explicit_package_bases = true
 show_error_codes = true
 warn_return_any = true
+
+# Celery ships no py.typed marker/stubs; treat it as untyped library code.
+[[tool.mypy.overrides]]
+module = ["celery", "celery.*"]
+ignore_missing_imports = true
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

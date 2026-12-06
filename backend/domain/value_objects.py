@@ -76,6 +76,12 @@ class NodeStatus(StrEnum):
     UNREACHABLE = "unreachable"
 
 
+class DriftSeverity(StrEnum):
+    INFO = "info"
+    WARN = "warn"
+    CRITICAL = "critical"
+
+
 class RelationshipType(StrEnum):
     UPLINK = "uplink"
     HOSTS = "hosts"

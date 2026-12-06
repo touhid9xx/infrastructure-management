@@ -2,14 +2,12 @@
 
 from __future__ import annotations
 
-import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from starlette.requests import Request
 
 from backend.composition.container import Container
-from backend.composition.worker import build_worker_container
-from backend.composition.worker import main as worker_main
+from backend.composition.worker import build_celery_app, build_worker_container
 from backend.core.config import Settings
 from backend.interfaces.deps import get_container, get_settings
 
@@ -28,9 +26,11 @@ def test_worker_container_comes_from_same_factory(settings: Settings) -> None:
     assert container.settings is settings
 
 
-def test_worker_main_exits_loudly_until_b6() -> None:
-    with pytest.raises(SystemExit, match="BACKEND-B6"):
-        worker_main()
+def test_worker_celery_app_registers_execute_task(settings: Settings) -> None:
+    celery_app = build_celery_app(settings)
+    assert "execute_request" in celery_app.tasks
+    assert "reconcile_node" in celery_app.tasks
+    assert "reconcile_all_nodes" in celery_app.tasks
 
 
 def test_main_entry_exposes_app() -> None:

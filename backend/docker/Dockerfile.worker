@@ -1,8 +1,8 @@
 # Build context is backend/:
 #   docker build -f backend/docker/Dockerfile.worker -t infra-worker backend/
 # The worker MUST run in Docker on Windows (Celery prefork is unreliable
-# natively). Entry point is wired for real in BACKEND-B6; until then the
-# container exits loudly by design (see composition/worker.py::main).
+# natively). -B embeds beat for the periodic reconcile schedule (demo-grade;
+# split beat out for production deploys).
 FROM python:3.12-slim
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
@@ -14,4 +14,4 @@ WORKDIR /app
 COPY . ./backend
 RUN pip install ./backend
 
-CMD ["python", "-m", "backend.composition.worker"]
+CMD ["celery", "-A", "backend.composition.worker:celery_app", "worker", "-B", "--loglevel=info"]

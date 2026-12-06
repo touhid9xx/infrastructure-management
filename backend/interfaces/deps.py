@@ -9,6 +9,7 @@ from typing import Any, cast
 from fastapi import Request
 
 from backend.application.ports import (
+    DriftRepositoryPort,
     EventBusPort,
     EventStreamPort,
     InventoryRepositoryPort,
@@ -57,6 +58,13 @@ def get_event_stream(request: Request) -> EventStreamPort:
     if stream is None:
         raise RuntimeError("event_stream not wired on container")
     return cast(EventStreamPort, stream)
+
+
+def get_drift_repo(request: Request) -> DriftRepositoryPort:
+    repo: Any = getattr(get_container(request), "drift_repo", None)
+    if repo is None:
+        raise RuntimeError("drift_repo not wired on container")
+    return cast(DriftRepositoryPort, repo)
 
 
 def get_task_queue(request: Request) -> TaskQueuePort | None:

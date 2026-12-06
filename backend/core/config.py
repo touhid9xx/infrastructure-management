@@ -41,6 +41,11 @@ class Settings(BaseSettings):
     # Advisory-only local LLM (qwen2). Consumed by the Ollama adapter later.
     ollama_base_url: str = "http://localhost:11434"
 
+    # Vendor driver transport: "unavailable" (fail loudly; live transports
+    # bind in DOCKER-D) or "simulation" (canned-success simulator clients
+    # for local/lab demos of the execute pipeline).
+    vendor_transport: str = "unavailable"
+
     readiness_timeout_seconds: float = Field(default=0.5, gt=0, le=5)
 
     @property

@@ -9,6 +9,7 @@ Persistence mapping lives in infrastructure/repositories/.
 
 from __future__ import annotations
 
+import dataclasses
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from uuid import UUID, uuid4
@@ -16,6 +17,7 @@ from uuid import UUID, uuid4
 from backend.domain.exceptions import ValidationError
 from backend.domain.value_objects import (
     Capability,
+    DriftSeverity,
     Intent,
     NodeStatus,
     RelationshipType,
@@ -195,6 +197,53 @@ class ProvisioningRequest:
     def with_step(self, step: RequestStep) -> None:
         self.steps = (*self.steps, step)
         self.updated_at = datetime.now(UTC)
+
+
+@dataclass
+class DriftFinding:
+    id: UUID
+    node_id: UUID
+    capability: Capability
+    field: str
+    desired: object
+    actual: object
+    severity: DriftSeverity
+    # dataclasses.field qualified: the `field: str` attribute above would
+    # otherwise shadow the imported factory for type checkers.
+    detected_at: datetime = dataclasses.field(default_factory=lambda: datetime.now(UTC))
+    resolved_at: datetime | None = None
+
+    def __post_init__(self) -> None:
+        _require_non_empty(self.field, "field")
+
+    @classmethod
+    def create(
+        cls,
+        *,
+        node_id: UUID,
+        capability: Capability,
+        field: str,
+        desired: object,
+        actual: object,
+        severity: DriftSeverity,
+    ) -> DriftFinding:
+        return cls(
+            id=uuid4(),
+            node_id=node_id,
+            capability=capability,
+            field=field,
+            desired=desired,
+            actual=actual,
+            severity=severity,
+        )
+
+    @property
+    def is_open(self) -> bool:
+        return self.resolved_at is None
+
+    def resolve(self) -> None:
+        if self.resolved_at is None:
+            self.resolved_at = datetime.now(UTC)
 
 
 @dataclass(frozen=True)

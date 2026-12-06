@@ -12,8 +12,19 @@ from collections.abc import AsyncGenerator, Mapping
 from typing import Any, Protocol
 from uuid import UUID
 
-from backend.domain.entities import ManagedNode, NodeRelationship, ProvisioningRequest
-from backend.domain.value_objects import Capability, Intent, RequestState, TenantId
+from backend.domain.entities import (
+    DriftFinding,
+    ManagedNode,
+    NodeRelationship,
+    ProvisioningRequest,
+)
+from backend.domain.value_objects import (
+    Capability,
+    DriftSeverity,
+    Intent,
+    RequestState,
+    TenantId,
+)
 
 
 class InventoryRepositoryPort(Protocol):
@@ -44,6 +55,30 @@ class RequestRepositoryPort(Protocol):
         tenant_id: TenantId | None = None,
         state: RequestState | None = None,
     ) -> builtins.list[ProvisioningRequest]: ...
+
+
+class DriftRepositoryPort(Protocol):
+    async def save(self, finding: DriftFinding) -> None: ...
+
+    async def get(self, finding_id: UUID) -> DriftFinding | None: ...
+
+    async def list_open_for_node(self, node_id: UUID) -> builtins.list[DriftFinding]: ...
+
+    async def list(
+        self,
+        node_id: UUID | None = None,
+        severity: DriftSeverity | None = None,
+    ) -> builtins.list[DriftFinding]: ...
+
+
+class NodeEnumeratorPort(Protocol):
+    """Enumerates a node's actual field values (domain field names).
+
+    Adapters translate vendor/SNMP payloads into this mapping; the
+    reconciler compares it against the inventory record's desired fields.
+    """
+
+    async def enumerate(self, node: ManagedNode) -> dict[str, Any]: ...
 
 
 class CachePort(Protocol):

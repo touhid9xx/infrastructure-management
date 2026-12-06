@@ -5,7 +5,7 @@ B3 wiring state:
     SQLAlchemy async repos over settings.database_url)
   - event_bus / event_stream: REAL Kafka adapters (producer + consumer)
   - driver_registry: REAL registry (B5 drivers; live transports bind in DOCKER-D)
-  - task_queue=None       -> Celery queue lands in B6 (worker in Docker)
+  - task_queue: REAL Celery queue (Redis broker DB 1; worker in Docker, B6)
   - llm=None              -> Ollama adapter lands with the assistant stage
 
 No module outside composition/ may call redis.Redis(...), Celery(...),
@@ -28,21 +28,26 @@ from sqlalchemy.ext.asyncio import (
 
 from backend.application.ports import (
     CachePort,
+    DriftRepositoryPort,
     DriverRegistryPort,
     EventBusPort,
     EventStreamPort,
     InventoryRepositoryPort,
     LlmPort,
     MetricsStreamPort,
+    NodeEnumeratorPort,
     RequestRepositoryPort,
     TaskQueuePort,
 )
 from backend.core.config import Settings
 from backend.infrastructure.drivers.registry import build_default_registry
+from backend.infrastructure.external.celery_queue import CeleryTaskQueue, create_celery_app
 from backend.infrastructure.external.kafka_consumer import DomainEventConsumer
 from backend.infrastructure.external.kafka_producer import KafkaEventBus
 from backend.infrastructure.external.redis_metrics import RedisMetricsStream
+from backend.infrastructure.external.snmp_poller import SnmpNodeEnumerator
 from backend.infrastructure.repositories.redis_cache import RedisCache
+from backend.infrastructure.repositories.sqlalchemy_drift import SqlAlchemyDriftRepository
 from backend.infrastructure.repositories.sqlalchemy_inventory import SqlAlchemyInventoryRepository
 from backend.infrastructure.repositories.sqlalchemy_request import SqlAlchemyRequestRepository
 
@@ -53,6 +58,8 @@ class Container:
     cache: CachePort | None = None
     inventory_repo: InventoryRepositoryPort | None = None
     request_repo: RequestRepositoryPort | None = None
+    drift_repo: DriftRepositoryPort | None = None
+    node_enumerator: NodeEnumeratorPort | None = None
     event_bus: EventBusPort | None = None
     event_stream: EventStreamPort | None = None
     metrics_stream: MetricsStreamPort | None = None
@@ -88,11 +95,15 @@ def build_container(settings: Settings) -> Container:
         cache=RedisCache(redis_client),
         inventory_repo=SqlAlchemyInventoryRepository(session_factory),
         request_repo=SqlAlchemyRequestRepository(session_factory),
+        drift_repo=SqlAlchemyDriftRepository(session_factory),
+        node_enumerator=SnmpNodeEnumerator(),
         event_bus=KafkaEventBus(settings.kafka_bootstrap_servers),
         event_stream=DomainEventConsumer(settings.kafka_bootstrap_servers),
         metrics_stream=RedisMetricsStream(redis_client),
-        task_queue=None,
-        driver_registry=build_default_registry(),
+        task_queue=CeleryTaskQueue(
+            create_celery_app(settings.redis_broker_url, settings.redis_broker_url)
+        ),
+        driver_registry=build_default_registry(settings.vendor_transport),
         llm=None,
         session_factory=session_factory,
         redis_client=redis_client,

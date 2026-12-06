@@ -12,6 +12,7 @@ from logging.config import fileConfig
 from sqlalchemy import Connection
 from sqlalchemy.ext.asyncio import create_async_engine
 
+import backend.infrastructure.repositories.sqlalchemy_drift as _drift_models  # noqa: F401
 import backend.infrastructure.repositories.sqlalchemy_request as _request_models  # noqa: F401
 from alembic import context
 from backend.core.config import load_settings
