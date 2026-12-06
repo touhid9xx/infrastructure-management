@@ -1,5 +1,4 @@
 import { InventoryPageClient } from "@/components/inventory/inventory-page-client";
-import { MOCK_INVENTORY_NODES } from "@/lib/mock/inventory";
 
 export default function InventoryPage() {
   return (
@@ -7,12 +6,13 @@ export default function InventoryPage() {
       <div className="mb-6">
         <h1 className="text-3xl font-bold tracking-tight">Infrastructure inventory</h1>
         <p className="mt-2 max-w-2xl text-sm text-muted-foreground">
-          Managed nodes across network, compute, and storage — static mock data in F2. The live
+          Managed nodes across network, compute, and storage — live from
           <code className="mx-1 font-mono text-xs">GET /api/v1/inventory</code>
-          wiring lands in FRONTEND-F3.
+          via TanStack Query (route implemented in BACKEND-B4; F3 verifies against the mocked
+          contract).
         </p>
       </div>
-      <InventoryPageClient nodes={MOCK_INVENTORY_NODES} />
+      <InventoryPageClient />
     </section>
   );
 }

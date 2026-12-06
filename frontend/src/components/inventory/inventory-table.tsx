@@ -1,6 +1,6 @@
 import { CapabilityChips } from "@/components/inventory/capability-chips";
 import { cn } from "@/lib/utils";
-import type { InventoryNode, NodeStatusCode } from "@/lib/mock/inventory";
+import type { InventoryNode, NodeStatusCode } from "@/lib/api/inventory";
 
 const STATUS_STYLES: Record<NodeStatusCode, { label: string; dotClassName: string }> = {
   up: { label: "Up", dotClassName: "bg-success" },
@@ -19,7 +19,7 @@ function StatusBadge({ status }: { status: NodeStatusCode }) {
   );
 }
 
-/** Static inventory table (F2 mock). Wired to the live API in F3. */
+/** Inventory table: live API data since F3 (TanStack Query + Zod boundary). */
 export function InventoryTable({ nodes }: { nodes: InventoryNode[] }) {
   return (
     <div className="glass overflow-x-auto rounded-xl">
@@ -38,6 +38,7 @@ export function InventoryTable({ nodes }: { nodes: InventoryNode[] }) {
           {nodes.map((node) => (
             <tr
               key={node.id}
+              data-testid="inventory-row"
               className="border-b border-border/60 transition-colors last:border-0 hover:bg-accent/10"
             >
               <td className="px-4 py-3">
@@ -48,7 +49,7 @@ export function InventoryTable({ nodes }: { nodes: InventoryNode[] }) {
                 {node.vendor}
                 <span className="block text-xs text-muted-foreground">{node.model}</span>
               </td>
-              <td className="px-4 py-3 font-mono text-xs">{node.tenantId}</td>
+              <td className="px-4 py-3 font-mono text-xs">{node.tenant_id}</td>
               <td className="px-4 py-3">
                 <StatusBadge status={node.status} />
               </td>
@@ -56,7 +57,7 @@ export function InventoryTable({ nodes }: { nodes: InventoryNode[] }) {
                 <CapabilityChips capabilities={node.capabilities} />
               </td>
               <td className="max-w-56 truncate px-4 py-3 font-mono text-xs text-muted-foreground">
-                {node.mgmtEndpoint}
+                {node.mgmt_endpoint}
               </td>
             </tr>
           ))}

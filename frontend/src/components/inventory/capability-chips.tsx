@@ -1,5 +1,5 @@
 import { cn } from "@/lib/utils";
-import type { CapabilityCode } from "@/lib/mock/inventory";
+import type { CapabilityCode } from "@/lib/api/inventory";
 
 const CAPABILITY_STYLES: Record<CapabilityCode, { label: string; className: string }> = {
   net: { label: "NET", className: "bg-primary text-primary-foreground" },
