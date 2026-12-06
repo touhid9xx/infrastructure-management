@@ -1,0 +1,91 @@
+"""Application PORTS (typing.Protocol): the interfaces infrastructure
+adapters implement. Application code depends only on these + domain.
+
+Async throughout: FastAPI handlers, SQLAlchemy async sessions, Redis async
+client, Kafka AIO producer, and Celery enqueue all sit behind async ports.
+"""
+
+from __future__ import annotations
+
+import builtins
+from collections.abc import Mapping
+from typing import Any, Protocol
+from uuid import UUID
+
+from backend.domain.entities import ManagedNode, NodeRelationship, ProvisioningRequest
+from backend.domain.value_objects import Capability, Intent, RequestState, TenantId
+
+
+class InventoryRepositoryPort(Protocol):
+    async def save(self, node: ManagedNode) -> None: ...
+
+    async def get(self, node_id: UUID) -> ManagedNode | None: ...
+
+    async def list(
+        self,
+        tenant_id: TenantId | None = None,
+        capability: Capability | None = None,
+    ) -> builtins.list[ManagedNode]: ...
+
+    async def save_relationship(self, relationship: NodeRelationship) -> None: ...
+
+    async def list_relationships(self, node_id: UUID) -> builtins.list[NodeRelationship]: ...
+
+
+class RequestRepositoryPort(Protocol):
+    async def save(self, request: ProvisioningRequest) -> None: ...
+
+    async def get(self, request_id: UUID) -> ProvisioningRequest | None: ...
+
+    async def get_by_idempotency_key(self, idempotency_key: str) -> ProvisioningRequest | None: ...
+
+    async def list(
+        self,
+        tenant_id: TenantId | None = None,
+        state: RequestState | None = None,
+    ) -> builtins.list[ProvisioningRequest]: ...
+
+
+class CachePort(Protocol):
+    """TTL-bound LRU cache. Keys are logical; the adapter namespaces them
+    (`infra:cache:<key>`). Never used for Celery task state (separate DB)."""
+
+    async def get(self, key: str) -> str | None: ...
+
+    async def set(self, key: str, value: str, ttl_seconds: int) -> None: ...
+
+    async def delete(self, key: str) -> None: ...
+
+
+class EventBusPort(Protocol):
+    """Domain-event publisher. Kafka adapter (B3) is the production impl;
+    every request state transition MUST publish (audit source of truth)."""
+
+    async def publish(self, topic: str, event: Mapping[str, Any]) -> None: ...
+
+
+class TaskQueuePort(Protocol):
+    """Finite provisioning jobs (Celery/Redis, B6). Returns a job/task id
+    the caller can poll or stream events for."""
+
+    async def enqueue(self, task_name: str, payload: Mapping[str, Any]) -> str: ...
+
+
+class VendorDriverPort(Protocol):
+    """One vendor+capability adapter (B5). Translates Intent <-> vendor API;
+    vendor payloads never leak above this boundary."""
+
+    async def apply(self, intent: Intent) -> str: ...
+
+
+class DriverRegistryPort(Protocol):
+    def resolve(self, capability: Capability, vendor: str) -> VendorDriverPort: ...
+
+    def has(self, capability: Capability, vendor: str) -> bool: ...
+
+
+class LlmPort(Protocol):
+    """Advisory-only LLM (Ollama qwen2). Returns a ProposedIntent-shaped
+    Intent; execution always re-enters submit_request/approve_request."""
+
+    async def propose_intent(self, prompt: str) -> Intent: ...

@@ -1,12 +1,12 @@
 """Composition root (SPE): the ONLY place adapters/clients are instantiated.
 
-B1 shape: settings only. Each later stage adds exactly its own fields here
-(cache/repos in B2, event bus in B3, drivers in B5, task queue + LLM in B6+):
-
-    @dataclass
-    class Container:
-        settings, cache, inventory_repo, request_repo,
-        event_bus, task_queue, driver_registry, llm
+B2 wiring state:
+  - cache / inventory_repo / request_repo: REAL adapters (Redis DB 0 cache,
+    SQLAlchemy async repos over settings.database_url)
+  - event_bus=None        -> Kafka producer adapter lands in B3
+  - driver_registry=None  -> vendor drivers land in B5
+  - task_queue=None       -> Celery queue lands in B6 (worker in Docker)
+  - llm=None              -> Ollama adapter lands with the assistant stage
 
 No module outside composition/ may call redis.Redis(...), Celery(...),
 KafkaProducer(...), or instantiate a vendor driver directly.
@@ -16,18 +16,73 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
+import redis.asyncio as redis_asyncio
+from redis.asyncio import Redis
+from sqlalchemy.ext.asyncio import (
+    AsyncEngine,
+    AsyncSession,
+    async_sessionmaker,
+    create_async_engine,
+)
+
+from backend.application.ports import (
+    CachePort,
+    DriverRegistryPort,
+    EventBusPort,
+    InventoryRepositoryPort,
+    LlmPort,
+    RequestRepositoryPort,
+    TaskQueuePort,
+)
 from backend.core.config import Settings
+from backend.infrastructure.repositories.redis_cache import RedisCache
+from backend.infrastructure.repositories.sqlalchemy_inventory import SqlAlchemyInventoryRepository
+from backend.infrastructure.repositories.sqlalchemy_request import SqlAlchemyRequestRepository
 
 
 @dataclass(slots=True)
 class Container:
     settings: Settings
+    cache: CachePort | None = None
+    inventory_repo: InventoryRepositoryPort | None = None
+    request_repo: RequestRepositoryPort | None = None
+    event_bus: EventBusPort | None = None
+    task_queue: TaskQueuePort | None = None
+    driver_registry: DriverRegistryPort | None = None
+    llm: LlmPort | None = None
+    session_factory: async_sessionmaker[AsyncSession] | None = None
+    redis_client: Redis | None = None
+    engine: AsyncEngine | None = None
 
-    def dispose(self) -> None:
-        """Close owned clients (flush Kafka, close Redis, ...). No-op in B1:
-        settings own no connections yet. Later stages extend this method."""
-        return None
+    async def dispose(self) -> None:
+        """Close owned clients (Redis, DB engine). Kafka producer flush
+        joins here when the event bus lands in B3."""
+        if self.redis_client is not None:
+            await self.redis_client.aclose()
+            self.redis_client = None
+        if self.engine is not None:
+            await self.engine.dispose()
+            self.engine = None
 
 
 def build_container(settings: Settings) -> Container:
-    return Container(settings=settings)
+    engine = create_async_engine(settings.database_url, pool_pre_ping=True)
+    session_factory: async_sessionmaker[AsyncSession] = async_sessionmaker(
+        engine, expire_on_commit=False
+    )
+    # redis.asyncio.Redis is not generic in redis-py 7 — bare type here;
+    # decode_responses=True guarantees str values at runtime.
+    redis_client: Redis = redis_asyncio.from_url(settings.redis_url, decode_responses=True)
+    return Container(
+        settings=settings,
+        cache=RedisCache(redis_client),
+        inventory_repo=SqlAlchemyInventoryRepository(session_factory),
+        request_repo=SqlAlchemyRequestRepository(session_factory),
+        event_bus=None,
+        task_queue=None,
+        driver_registry=None,
+        llm=None,
+        session_factory=session_factory,
+        redis_client=redis_client,
+        engine=engine,
+    )

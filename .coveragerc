@@ -6,6 +6,7 @@ branch = True
 omit =
     */__init__.py
     */tests/*
+    */alembic/*
 
 [report]
 fail_under = 80

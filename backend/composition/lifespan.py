@@ -27,6 +27,6 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     try:
         yield
     finally:
-        container.dispose()
+        await container.dispose()
         app.state.container = None
         logger.info("service_stopped")
