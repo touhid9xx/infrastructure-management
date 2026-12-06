@@ -4,10 +4,18 @@ anything. That is what keeps interfaces/ free of infrastructure imports."""
 
 from __future__ import annotations
 
-from typing import Any
+from typing import Any, cast
 
 from fastapi import Request
 
+from backend.application.ports import (
+    EventBusPort,
+    EventStreamPort,
+    InventoryRepositoryPort,
+    MetricsStreamPort,
+    RequestRepositoryPort,
+    TaskQueuePort,
+)
 from backend.core.config import Settings
 
 
@@ -23,3 +31,41 @@ def get_settings(request: Request) -> Settings:
     if settings is None:
         raise RuntimeError("Settings not present on container")
     return settings  # type: ignore[no-any-return]
+
+
+def get_inventory_repo(request: Request) -> InventoryRepositoryPort:
+    repo: Any = getattr(get_container(request), "inventory_repo", None)
+    if repo is None:
+        raise RuntimeError("inventory_repo not wired on container")
+    return cast(InventoryRepositoryPort, repo)
+
+
+def get_request_repo(request: Request) -> RequestRepositoryPort:
+    repo: Any = getattr(get_container(request), "request_repo", None)
+    if repo is None:
+        raise RuntimeError("request_repo not wired on container")
+    return cast(RequestRepositoryPort, repo)
+
+
+def get_event_bus(request: Request) -> EventBusPort | None:
+    bus: Any = getattr(get_container(request), "event_bus", None)
+    return cast(EventBusPort, bus) if bus is not None else None
+
+
+def get_event_stream(request: Request) -> EventStreamPort:
+    stream: Any = getattr(get_container(request), "event_stream", None)
+    if stream is None:
+        raise RuntimeError("event_stream not wired on container")
+    return cast(EventStreamPort, stream)
+
+
+def get_task_queue(request: Request) -> TaskQueuePort | None:
+    queue: Any = getattr(get_container(request), "task_queue", None)
+    return cast(TaskQueuePort, queue) if queue is not None else None
+
+
+def get_metrics_stream(request: Request) -> MetricsStreamPort:
+    stream: Any = getattr(get_container(request), "metrics_stream", None)
+    if stream is None:
+        raise RuntimeError("metrics_stream not wired on container")
+    return cast(MetricsStreamPort, stream)

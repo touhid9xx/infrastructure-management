@@ -84,6 +84,11 @@ select = ["E", "F", "I", "UP", "B", "SIM"]
 [tool.ruff.lint.isort]
 known-first-party = ["backend"]
 
+[tool.ruff.lint.per-file-ignores]
+# FastAPI dependency injection idiomatically calls Depends()/Query()/Path()
+# in parameter defaults — B008 is a false positive in interfaces/api.
+"interfaces/**" = ["B008"]
+
 [tool.mypy]
 strict = true
 python_version = "3.12"

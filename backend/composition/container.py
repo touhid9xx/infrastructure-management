@@ -33,12 +33,14 @@ from backend.application.ports import (
     EventStreamPort,
     InventoryRepositoryPort,
     LlmPort,
+    MetricsStreamPort,
     RequestRepositoryPort,
     TaskQueuePort,
 )
 from backend.core.config import Settings
 from backend.infrastructure.external.kafka_consumer import DomainEventConsumer
 from backend.infrastructure.external.kafka_producer import KafkaEventBus
+from backend.infrastructure.external.redis_metrics import RedisMetricsStream
 from backend.infrastructure.repositories.redis_cache import RedisCache
 from backend.infrastructure.repositories.sqlalchemy_inventory import SqlAlchemyInventoryRepository
 from backend.infrastructure.repositories.sqlalchemy_request import SqlAlchemyRequestRepository
@@ -52,6 +54,7 @@ class Container:
     request_repo: RequestRepositoryPort | None = None
     event_bus: EventBusPort | None = None
     event_stream: EventStreamPort | None = None
+    metrics_stream: MetricsStreamPort | None = None
     task_queue: TaskQueuePort | None = None
     driver_registry: DriverRegistryPort | None = None
     llm: LlmPort | None = None
@@ -86,6 +89,7 @@ def build_container(settings: Settings) -> Container:
         request_repo=SqlAlchemyRequestRepository(session_factory),
         event_bus=KafkaEventBus(settings.kafka_bootstrap_servers),
         event_stream=DomainEventConsumer(settings.kafka_bootstrap_servers),
+        metrics_stream=RedisMetricsStream(redis_client),
         task_queue=None,
         driver_registry=None,
         llm=None,

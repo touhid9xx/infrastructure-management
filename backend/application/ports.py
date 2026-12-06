@@ -76,6 +76,13 @@ class EventStreamPort(Protocol):
     ) -> AsyncGenerator[tuple[str, Mapping[str, Any]], None]: ...
 
 
+class MetricsStreamPort(Protocol):
+    """Live metric frames as raw JSON strings (Redis Pub/Sub behind the
+    adapter; SNMP poller + collectors publish in B6/DOCKER-D)."""
+
+    def stream_metrics(self, capability: Capability | None = None) -> AsyncGenerator[str, None]: ...
+
+
 class TaskQueuePort(Protocol):
     """Finite provisioning jobs (Celery/Redis, B6). Returns a job/task id
     the caller can poll or stream events for."""

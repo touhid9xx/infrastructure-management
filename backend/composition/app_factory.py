@@ -15,6 +15,9 @@ from backend.composition.lifespan import lifespan
 from backend.core.config import Settings, load_settings
 from backend.core.logging import configure_logging
 from backend.interfaces.api.v1.routes_health import router as health_router
+from backend.interfaces.api.v1.routes_inventory import router as inventory_router
+from backend.interfaces.api.v1.routes_requests import router as requests_router
+from backend.interfaces.api.v1.routes_stream import router as stream_router
 from backend.interfaces.errors import register_exception_handlers
 from backend.interfaces.middleware.request_id import RequestIdMiddleware
 
@@ -41,6 +44,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     register_exception_handlers(app)
     app.include_router(health_router)
+    app.include_router(inventory_router)
+    app.include_router(requests_router)
+    app.include_router(stream_router)
 
     Instrumentator().instrument(app).expose(app, endpoint="/metrics", include_in_schema=False)
     return app

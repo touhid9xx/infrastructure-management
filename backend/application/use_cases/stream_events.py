@@ -8,7 +8,7 @@ shares the same semantics.
 
 from __future__ import annotations
 
-from collections.abc import AsyncGenerator, AsyncIterator, Mapping
+from collections.abc import AsyncGenerator, Mapping
 from typing import Any
 
 from backend.application.ports import EventStreamPort
@@ -32,7 +32,7 @@ class StreamEventsUseCase:
         self,
         topics: tuple[str, ...] = DEFAULT_TOPICS,
         request_id: str | None = None,
-    ) -> AsyncIterator[tuple[str, Mapping[str, Any]]]:
+    ) -> AsyncGenerator[tuple[str, Mapping[str, Any]], None]:
         return self._event_stream.stream(topics, request_id=request_id)
 
     async def stream_for_request(
