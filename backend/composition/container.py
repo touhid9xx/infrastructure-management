@@ -1,9 +1,9 @@
 """Composition root (SPE): the ONLY place adapters/clients are instantiated.
 
-B2 wiring state:
+B3 wiring state:
   - cache / inventory_repo / request_repo: REAL adapters (Redis DB 0 cache,
     SQLAlchemy async repos over settings.database_url)
-  - event_bus=None        -> Kafka producer adapter lands in B3
+  - event_bus / event_stream: REAL Kafka adapters (producer + consumer)
   - driver_registry=None  -> vendor drivers land in B5
   - task_queue=None       -> Celery queue lands in B6 (worker in Docker)
   - llm=None              -> Ollama adapter lands with the assistant stage
@@ -14,6 +14,7 @@ KafkaProducer(...), or instantiate a vendor driver directly.
 
 from __future__ import annotations
 
+import asyncio
 from dataclasses import dataclass
 
 import redis.asyncio as redis_asyncio
@@ -29,12 +30,15 @@ from backend.application.ports import (
     CachePort,
     DriverRegistryPort,
     EventBusPort,
+    EventStreamPort,
     InventoryRepositoryPort,
     LlmPort,
     RequestRepositoryPort,
     TaskQueuePort,
 )
 from backend.core.config import Settings
+from backend.infrastructure.external.kafka_consumer import DomainEventConsumer
+from backend.infrastructure.external.kafka_producer import KafkaEventBus
 from backend.infrastructure.repositories.redis_cache import RedisCache
 from backend.infrastructure.repositories.sqlalchemy_inventory import SqlAlchemyInventoryRepository
 from backend.infrastructure.repositories.sqlalchemy_request import SqlAlchemyRequestRepository
@@ -47,6 +51,7 @@ class Container:
     inventory_repo: InventoryRepositoryPort | None = None
     request_repo: RequestRepositoryPort | None = None
     event_bus: EventBusPort | None = None
+    event_stream: EventStreamPort | None = None
     task_queue: TaskQueuePort | None = None
     driver_registry: DriverRegistryPort | None = None
     llm: LlmPort | None = None
@@ -55,8 +60,9 @@ class Container:
     engine: AsyncEngine | None = None
 
     async def dispose(self) -> None:
-        """Close owned clients (Redis, DB engine). Kafka producer flush
-        joins here when the event bus lands in B3."""
+        """Close owned clients: flush Kafka producer, close Redis, dispose engine."""
+        if isinstance(self.event_bus, KafkaEventBus):
+            await asyncio.get_running_loop().run_in_executor(None, self.event_bus.flush, 5.0)
         if self.redis_client is not None:
             await self.redis_client.aclose()
             self.redis_client = None
@@ -78,7 +84,8 @@ def build_container(settings: Settings) -> Container:
         cache=RedisCache(redis_client),
         inventory_repo=SqlAlchemyInventoryRepository(session_factory),
         request_repo=SqlAlchemyRequestRepository(session_factory),
-        event_bus=None,
+        event_bus=KafkaEventBus(settings.kafka_bootstrap_servers),
+        event_stream=DomainEventConsumer(settings.kafka_bootstrap_servers),
         task_queue=None,
         driver_registry=None,
         llm=None,

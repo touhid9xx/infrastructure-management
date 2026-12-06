@@ -21,6 +21,7 @@ dependencies = [
     "sqlalchemy[asyncio]>=2.0,<3",
     "asyncpg>=0.29,<1",
     "alembic>=1.13,<2",
+    "confluent-kafka>=2.4,<3",
 ]
 
 [project.optional-dependencies]

@@ -181,6 +181,9 @@ class ProvisioningRequest:
             updated_at=now,
         )
 
+    def transition_to_approving(self) -> None:
+        self.transition_to(RequestState.APPROVING)
+
     def transition_to(self, new_state: RequestState) -> None:
         if new_state not in _ALLOWED_TRANSITIONS[self.state]:
             raise ValidationError(

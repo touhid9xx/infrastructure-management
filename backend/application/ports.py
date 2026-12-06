@@ -8,7 +8,7 @@ client, Kafka AIO producer, and Celery enqueue all sit behind async ports.
 from __future__ import annotations
 
 import builtins
-from collections.abc import Mapping
+from collections.abc import AsyncGenerator, Mapping
 from typing import Any, Protocol
 from uuid import UUID
 
@@ -62,6 +62,18 @@ class EventBusPort(Protocol):
     every request state transition MUST publish (audit source of truth)."""
 
     async def publish(self, topic: str, event: Mapping[str, Any]) -> None: ...
+
+
+class EventStreamPort(Protocol):
+    """Live domain-event stream (SSE backing). Yields (topic, event) pairs,
+    optionally filtered to one request_id. Implemented by the Kafka
+    consumer adapter; the stream closes when the caller stops iterating."""
+
+    def stream(
+        self,
+        topics: tuple[str, ...],
+        request_id: str | None = None,
+    ) -> AsyncGenerator[tuple[str, Mapping[str, Any]], None]: ...
 
 
 class TaskQueuePort(Protocol):

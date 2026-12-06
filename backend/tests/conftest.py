@@ -126,6 +126,15 @@ class FakeEventBus:
         self.published.append((topic, dict(event)))
 
 
+class FakeTaskQueue:
+    def __init__(self) -> None:
+        self.enqueued: list[tuple[str, dict[str, Any]]] = []
+
+    async def enqueue(self, task_name: str, payload: Mapping[str, Any]) -> str:
+        self.enqueued.append((task_name, dict(payload)))
+        return f"job-{len(self.enqueued)}"
+
+
 class FakeDriverRegistry:
     def __init__(self, drivers: dict[tuple[Capability, str], Any] | None = None) -> None:
         self.drivers = drivers or {}
@@ -165,6 +174,11 @@ def fake_cache() -> FakeCache:
 @pytest.fixture()
 def fake_event_bus() -> FakeEventBus:
     return FakeEventBus()
+
+
+@pytest.fixture()
+def fake_task_queue() -> FakeTaskQueue:
+    return FakeTaskQueue()
 
 
 @pytest.fixture()
