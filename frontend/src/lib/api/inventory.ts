@@ -66,3 +66,46 @@ export function useInventory(filters: InventoryFilters) {
     queryFn: ({ signal }) => fetchInventory(filters, signal),
   });
 }
+
+export const nodeRelationshipSchema = z.object({
+  id: z.uuid(),
+  from_node_id: z.uuid(),
+  to_node_id: z.uuid(),
+  relationship_type: z.enum(["uplink", "hosts", "exports", "maps", "runs_on"]),
+  metadata: z.record(z.string(), z.string()),
+});
+export type NodeRelationship = z.infer<typeof nodeRelationshipSchema>;
+
+export const nodeKeys = {
+  detail: (id: string) => ["inventory", "node", id] as const,
+  relationships: (id: string) => ["inventory", "node", id, "relationships"] as const,
+};
+
+export function fetchNode(id: string, signal?: AbortSignal): Promise<InventoryNode> {
+  return apiFetch(`/api/v1/nodes/${id}`, inventoryNodeSchema, { signal });
+}
+
+export function fetchNodeRelationships(
+  id: string,
+  signal?: AbortSignal,
+): Promise<NodeRelationship[]> {
+  return apiFetch(
+    `/api/v1/nodes/${id}/relationships`,
+    z.array(nodeRelationshipSchema),
+    { signal },
+  );
+}
+
+export function useNode(id: string) {
+  return useQuery({
+    queryKey: nodeKeys.detail(id),
+    queryFn: ({ signal }) => fetchNode(id, signal),
+  });
+}
+
+export function useNodeRelationships(id: string) {
+  return useQuery({
+    queryKey: nodeKeys.relationships(id),
+    queryFn: ({ signal }) => fetchNodeRelationships(id, signal),
+  });
+}

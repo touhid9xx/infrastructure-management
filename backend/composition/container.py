@@ -4,7 +4,7 @@ B3 wiring state:
   - cache / inventory_repo / request_repo: REAL adapters (Redis DB 0 cache,
     SQLAlchemy async repos over settings.database_url)
   - event_bus / event_stream: REAL Kafka adapters (producer + consumer)
-  - driver_registry=None  -> vendor drivers land in B5
+  - driver_registry: REAL registry (B5 drivers; live transports bind in DOCKER-D)
   - task_queue=None       -> Celery queue lands in B6 (worker in Docker)
   - llm=None              -> Ollama adapter lands with the assistant stage
 
@@ -38,6 +38,7 @@ from backend.application.ports import (
     TaskQueuePort,
 )
 from backend.core.config import Settings
+from backend.infrastructure.drivers.registry import build_default_registry
 from backend.infrastructure.external.kafka_consumer import DomainEventConsumer
 from backend.infrastructure.external.kafka_producer import KafkaEventBus
 from backend.infrastructure.external.redis_metrics import RedisMetricsStream
@@ -91,7 +92,7 @@ def build_container(settings: Settings) -> Container:
         event_stream=DomainEventConsumer(settings.kafka_bootstrap_servers),
         metrics_stream=RedisMetricsStream(redis_client),
         task_queue=None,
-        driver_registry=None,
+        driver_registry=build_default_registry(),
         llm=None,
         session_factory=session_factory,
         redis_client=redis_client,

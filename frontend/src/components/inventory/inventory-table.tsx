@@ -1,3 +1,5 @@
+import Link from "next/link";
+
 import { CapabilityChips } from "@/components/inventory/capability-chips";
 import { cn } from "@/lib/utils";
 import type { InventoryNode, NodeStatusCode } from "@/lib/api/inventory";
@@ -42,7 +44,12 @@ export function InventoryTable({ nodes }: { nodes: InventoryNode[] }) {
               className="border-b border-border/60 transition-colors last:border-0 hover:bg-accent/10"
             >
               <td className="px-4 py-3">
-                <span className="font-semibold">{node.name}</span>
+                <Link
+                  href={`/nodes/${node.id}`}
+                  className="font-semibold text-primary hover:underline"
+                >
+                  {node.name}
+                </Link>
                 <span className="block font-mono text-xs text-muted-foreground">{node.id}</span>
               </td>
               <td className="px-4 py-3">

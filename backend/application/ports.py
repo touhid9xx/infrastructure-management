@@ -92,9 +92,10 @@ class TaskQueuePort(Protocol):
 
 class VendorDriverPort(Protocol):
     """One vendor+capability adapter (B5). Translates Intent <-> vendor API;
-    vendor payloads never leak above this boundary."""
+    vendor payloads never leak above this boundary. `action` travels beside
+    the Intent because requests store action separately from parameters."""
 
-    async def apply(self, intent: Intent) -> str: ...
+    async def apply(self, action: str, intent: Intent) -> str: ...
 
 
 class DriverRegistryPort(Protocol):
