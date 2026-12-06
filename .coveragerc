@@ -1,0 +1,12 @@
+# Canonical coverage config (pytest is run from the repo root; coverage.py
+# auto-discovers .coveragerc in the CWD). backend/pyproject.toml intentionally
+# holds no [tool.coverage.*] section — see the note there.
+[run]
+branch = True
+omit =
+    */__init__.py
+    */tests/*
+
+[report]
+fail_under = 80
+show_missing = True

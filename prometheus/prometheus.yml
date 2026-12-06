@@ -1,0 +1,13 @@
+global:
+  scrape_interval: 15s
+
+scrape_configs:
+  - job_name: api
+    static_configs:
+      # API runs natively on the Windows host during dev (B1-B6).
+      # In docker-compose.prod.yml (B7/DOCKER-D) the target becomes api:8000.
+      - targets: ["host.docker.internal:8000"]
+
+  - job_name: prometheus
+    static_configs:
+      - targets: ["localhost:9090"]

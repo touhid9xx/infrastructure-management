@@ -1,0 +1,46 @@
+"""App factory (SPE): the ONLY place FastAPI() is constructed.
+
+Wires middleware (request-id, CORS-locked-to-settings), the uniform error
+envelope, the health router, and Prometheus instrumentation (/metrics).
+Architecture test fails CI if FastAPI() appears anywhere else.
+"""
+
+from __future__ import annotations
+
+from fastapi import FastAPI
+from fastapi.middleware.cors import CORSMiddleware
+from prometheus_fastapi_instrumentator import Instrumentator
+
+from backend.composition.lifespan import lifespan
+from backend.core.config import Settings, load_settings
+from backend.core.logging import configure_logging
+from backend.interfaces.api.v1.routes_health import router as health_router
+from backend.interfaces.errors import register_exception_handlers
+from backend.interfaces.middleware.request_id import RequestIdMiddleware
+
+
+def create_app(settings: Settings | None = None) -> FastAPI:
+    resolved = settings or load_settings()
+    configure_logging(resolved.log_level)
+
+    app = FastAPI(
+        title="IT Infrastructure Management Platform",
+        version="0.1.0",
+        lifespan=lifespan,
+    )
+    app.state.settings = resolved
+
+    app.add_middleware(RequestIdMiddleware)
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=resolved.cors_origin_list,
+        allow_credentials=True,
+        allow_methods=["*"],
+        allow_headers=["*"],
+    )
+
+    register_exception_handlers(app)
+    app.include_router(health_router)
+
+    Instrumentator().instrument(app).expose(app, endpoint="/metrics", include_in_schema=False)
+    return app
