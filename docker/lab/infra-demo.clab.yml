@@ -1,0 +1,44 @@
+# Containerlab demo topology (DOCKER-D). Run from the repo root, inside WSL2
+# Ubuntu with Docker + containerlab installed (see docker/lab/README.md):
+#   containerlab deploy -t docker/lab/infra-demo.clab.yml
+# Build the lab host image first:
+#   docker build -t infra-lab-host:latest docker/lab/host
+name: infra-demo
+
+mgmt:
+  network: clab-infra-demo
+  ipv4-subnet: 172.30.30.0/24
+
+topology:
+  nodes:
+    sw1:
+      kind: linux
+      image: frrouting/frr:latest
+      binds:
+        - ./frr/sw1:/etc/frr:ro
+    rtr1:
+      kind: linux
+      image: frrouting/frr:latest
+      binds:
+        - ./frr/rtr1:/etc/frr:ro
+    host1:
+      kind: linux
+      image: infra-lab-host:latest
+      env:
+        ROLE: host
+    nfs1:
+      kind: linux
+      image: infra-lab-host:latest
+      env:
+        ROLE: nfs
+    iscsi1:
+      kind: linux
+      image: infra-lab-host:latest
+      env:
+        ROLE: iscsi
+  links:
+    - endpoints: ["sw1:eth1", "rtr1:eth1"]
+    - endpoints: ["sw1:eth2", "host1:eth1"]
+    - endpoints: ["sw1:eth3", "nfs1:eth1"]
+    - endpoints: ["sw1:eth4", "iscsi1:eth1"]
+    - endpoints: ["rtr1:eth2", "host1:eth2"]

@@ -10,6 +10,7 @@ registered in celery_queue.register_tasks are thin asyncio.run wrappers.
 
 from __future__ import annotations
 
+from time import monotonic
 from typing import Any
 from uuid import UUID
 
@@ -20,6 +21,7 @@ from backend.application.use_cases.reconcile_node import ReconcileNodeUseCase
 from backend.composition.container import Container, build_container
 from backend.core.config import Settings, load_settings
 from backend.core.logging import configure_logging
+from backend.core.metrics import observe_provisioning_duration, record_drift_findings
 from backend.infrastructure.external.celery_queue import create_celery_app, register_tasks
 
 
@@ -39,7 +41,9 @@ async def execute_request_by_id(request_id: str, container: Container) -> dict[s
         _require(container.driver_registry, "driver_registry"),
         container.event_bus,
     )
+    started = monotonic()
     request = await use_case(UUID(request_id))
+    observe_provisioning_duration(request.capability.value, monotonic() - started)
     return {"request_id": str(request.id), "state": request.state.value}
 
 
@@ -50,6 +54,8 @@ async def reconcile_node_by_id(node_id: str, container: Container) -> dict[str, 
         _require(container.node_enumerator, "node_enumerator"),
     )
     findings = await use_case(UUID(node_id))
+    for finding in findings:
+        record_drift_findings(finding.severity.value)
     return {"node_id": node_id, "findings_created": len(findings)}
 
 

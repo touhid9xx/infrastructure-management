@@ -19,6 +19,7 @@ from typing import Any, Protocol, cast
 from confluent_kafka import Producer
 
 from backend.core.logging import get_logger
+from backend.core.metrics import record_kafka_event
 
 logger = get_logger(__name__)
 
@@ -95,6 +96,7 @@ class KafkaEventBus:
             self._producer.poll(0)
 
         await asyncio.get_running_loop().run_in_executor(None, _send)
+        record_kafka_event(topic)
 
     def _on_delivery(self, err: Any, msg: Any) -> None:
         if not err:

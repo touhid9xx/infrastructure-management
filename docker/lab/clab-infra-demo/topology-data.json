@@ -1,0 +1,259 @@
+{
+  "name": "infra-demo",
+  "type": "clab",
+  "clab": {
+    "config": {
+      "prefix": "clab",
+      "mgmt": {
+        "network": "clab-infra-demo",
+        "bridge": "br-0a16349005c1",
+        "ipv4-subnet": "172.30.30.0/24",
+        "ipv4-gw": "172.30.30.1",
+        "external-access": true,
+        "ipam": {
+          "provider": "containerlab"
+        }
+      }
+    }
+  },
+  "ssh-pub-keys": [],
+  "nodes": {
+    "host1": {
+      "index": "0",
+      "shortname": "host1",
+      "longname": "clab-infra-demo-host1",
+      "fqdn": "host1.infra-demo.io",
+      "group": "",
+      "labdir": "/mnt/d/Projects/infrastructure-management/docker/lab/clab-infra-demo/host1",
+      "kind": "linux",
+      "image": "infra-lab-host:latest",
+      "mgmt-net": "clab-infra-demo",
+      "mgmt-intf": "",
+      "mgmt-ipv4-address": "172.30.30.4",
+      "mgmt-ipv4-prefix-length": 24,
+      "mgmt-ipv6-address": "",
+      "mgmt-ipv6-prefix-length": 0,
+      "mac-address": "",
+      "labels": {
+        "clab-mgmt-net-bridge": "br-0a16349005c1",
+        "clab-node-group": "",
+        "clab-node-kind": "linux",
+        "clab-node-lab-dir": "/mnt/d/Projects/infrastructure-management/docker/lab/clab-infra-demo/host1",
+        "clab-node-longname": "clab-infra-demo-host1",
+        "clab-node-name": "host1",
+        "clab-node-type": "",
+        "clab-owner": "tushar9xx",
+        "clab-topo-file": "/mnt/d/Projects/infrastructure-management/docker/lab/infra-demo.clab.yml",
+        "containerlab": "infra-demo"
+      },
+      "port-bindings": [
+      ]
+    },
+    "iscsi1": {
+      "index": "1",
+      "shortname": "iscsi1",
+      "longname": "clab-infra-demo-iscsi1",
+      "fqdn": "iscsi1.infra-demo.io",
+      "group": "",
+      "labdir": "/mnt/d/Projects/infrastructure-management/docker/lab/clab-infra-demo/iscsi1",
+      "kind": "linux",
+      "image": "infra-lab-host:latest",
+      "mgmt-net": "clab-infra-demo",
+      "mgmt-intf": "",
+      "mgmt-ipv4-address": "172.30.30.5",
+      "mgmt-ipv4-prefix-length": 24,
+      "mgmt-ipv6-address": "",
+      "mgmt-ipv6-prefix-length": 0,
+      "mac-address": "",
+      "labels": {
+        "clab-mgmt-net-bridge": "br-0a16349005c1",
+        "clab-node-group": "",
+        "clab-node-kind": "linux",
+        "clab-node-lab-dir": "/mnt/d/Projects/infrastructure-management/docker/lab/clab-infra-demo/iscsi1",
+        "clab-node-longname": "clab-infra-demo-iscsi1",
+        "clab-node-name": "iscsi1",
+        "clab-node-type": "",
+        "clab-owner": "tushar9xx",
+        "clab-topo-file": "/mnt/d/Projects/infrastructure-management/docker/lab/infra-demo.clab.yml",
+        "containerlab": "infra-demo"
+      },
+      "port-bindings": [
+      ]
+    },
+    "nfs1": {
+      "index": "2",
+      "shortname": "nfs1",
+      "longname": "clab-infra-demo-nfs1",
+      "fqdn": "nfs1.infra-demo.io",
+      "group": "",
+      "labdir": "/mnt/d/Projects/infrastructure-management/docker/lab/clab-infra-demo/nfs1",
+      "kind": "linux",
+      "image": "infra-lab-host:latest",
+      "mgmt-net": "clab-infra-demo",
+      "mgmt-intf": "",
+      "mgmt-ipv4-address": "172.30.30.6",
+      "mgmt-ipv4-prefix-length": 24,
+      "mgmt-ipv6-address": "",
+      "mgmt-ipv6-prefix-length": 0,
+      "mac-address": "",
+      "labels": {
+        "clab-mgmt-net-bridge": "br-0a16349005c1",
+        "clab-node-group": "",
+        "clab-node-kind": "linux",
+        "clab-node-lab-dir": "/mnt/d/Projects/infrastructure-management/docker/lab/clab-infra-demo/nfs1",
+        "clab-node-longname": "clab-infra-demo-nfs1",
+        "clab-node-name": "nfs1",
+        "clab-node-type": "",
+        "clab-owner": "tushar9xx",
+        "clab-topo-file": "/mnt/d/Projects/infrastructure-management/docker/lab/infra-demo.clab.yml",
+        "containerlab": "infra-demo"
+      },
+      "port-bindings": [
+      ]
+    },
+    "rtr1": {
+      "index": "3",
+      "shortname": "rtr1",
+      "longname": "clab-infra-demo-rtr1",
+      "fqdn": "rtr1.infra-demo.io",
+      "group": "",
+      "labdir": "/mnt/d/Projects/infrastructure-management/docker/lab/clab-infra-demo/rtr1",
+      "kind": "linux",
+      "image": "frrouting/frr:latest",
+      "mgmt-net": "clab-infra-demo",
+      "mgmt-intf": "",
+      "mgmt-ipv4-address": "172.30.30.2",
+      "mgmt-ipv4-prefix-length": 24,
+      "mgmt-ipv6-address": "",
+      "mgmt-ipv6-prefix-length": 0,
+      "mac-address": "",
+      "labels": {
+        "clab-mgmt-net-bridge": "br-0a16349005c1",
+        "clab-node-group": "",
+        "clab-node-kind": "linux",
+        "clab-node-lab-dir": "/mnt/d/Projects/infrastructure-management/docker/lab/clab-infra-demo/rtr1",
+        "clab-node-longname": "clab-infra-demo-rtr1",
+        "clab-node-name": "rtr1",
+        "clab-node-type": "",
+        "clab-owner": "tushar9xx",
+        "clab-topo-file": "/mnt/d/Projects/infrastructure-management/docker/lab/infra-demo.clab.yml",
+        "containerlab": "infra-demo"
+      },
+      "port-bindings": [
+      ]
+    },
+    "sw1": {
+      "index": "4",
+      "shortname": "sw1",
+      "longname": "clab-infra-demo-sw1",
+      "fqdn": "sw1.infra-demo.io",
+      "group": "",
+      "labdir": "/mnt/d/Projects/infrastructure-management/docker/lab/clab-infra-demo/sw1",
+      "kind": "linux",
+      "image": "frrouting/frr:latest",
+      "mgmt-net": "clab-infra-demo",
+      "mgmt-intf": "",
+      "mgmt-ipv4-address": "172.30.30.3",
+      "mgmt-ipv4-prefix-length": 24,
+      "mgmt-ipv6-address": "",
+      "mgmt-ipv6-prefix-length": 0,
+      "mac-address": "",
+      "labels": {
+        "clab-mgmt-net-bridge": "br-0a16349005c1",
+        "clab-node-group": "",
+        "clab-node-kind": "linux",
+        "clab-node-lab-dir": "/mnt/d/Projects/infrastructure-management/docker/lab/clab-infra-demo/sw1",
+        "clab-node-longname": "clab-infra-demo-sw1",
+        "clab-node-name": "sw1",
+        "clab-node-type": "",
+        "clab-owner": "tushar9xx",
+        "clab-topo-file": "/mnt/d/Projects/infrastructure-management/docker/lab/infra-demo.clab.yml",
+        "containerlab": "infra-demo"
+      },
+      "port-bindings": [
+      ]
+    }
+  },
+  "links": [
+    {
+      "endpoints": {
+        "a": {
+          "node": "sw1",
+          "interface": "eth1",
+          "mac": "aa:c1:ab:1f:e9:55",
+          "peer": "z"
+        },
+        "z": {
+          "node": "rtr1",
+          "interface": "eth1",
+          "mac": "aa:c1:ab:78:1c:d1",
+          "peer": "a"
+        }
+      }
+    },
+    {
+      "endpoints": {
+        "a": {
+          "node": "sw1",
+          "interface": "eth2",
+          "mac": "aa:c1:ab:8a:ea:84",
+          "peer": "z"
+        },
+        "z": {
+          "node": "host1",
+          "interface": "eth1",
+          "mac": "aa:c1:ab:b5:7b:b4",
+          "peer": "a"
+        }
+      }
+    },
+    {
+      "endpoints": {
+        "a": {
+          "node": "sw1",
+          "interface": "eth3",
+          "mac": "aa:c1:ab:8e:49:18",
+          "peer": "z"
+        },
+        "z": {
+          "node": "nfs1",
+          "interface": "eth1",
+          "mac": "aa:c1:ab:9c:fc:0d",
+          "peer": "a"
+        }
+      }
+    },
+    {
+      "endpoints": {
+        "a": {
+          "node": "sw1",
+          "interface": "eth4",
+          "mac": "aa:c1:ab:01:4d:9b",
+          "peer": "z"
+        },
+        "z": {
+          "node": "iscsi1",
+          "interface": "eth1",
+          "mac": "aa:c1:ab:fe:15:32",
+          "peer": "a"
+        }
+      }
+    },
+    {
+      "endpoints": {
+        "a": {
+          "node": "rtr1",
+          "interface": "eth2",
+          "mac": "aa:c1:ab:6a:09:51",
+          "peer": "z"
+        },
+        "z": {
+          "node": "host1",
+          "interface": "eth2",
+          "mac": "aa:c1:ab:c4:2b:f1",
+          "peer": "a"
+        }
+      }
+    }
+  ]
+}

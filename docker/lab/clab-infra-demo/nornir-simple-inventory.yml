@@ -1,0 +1,26 @@
+---
+host1:
+    username: 
+    password: 
+    platform: linux
+    hostname: 172.30.30.4
+iscsi1:
+    username: 
+    password: 
+    platform: linux
+    hostname: 172.30.30.5
+nfs1:
+    username: 
+    password: 
+    platform: linux
+    hostname: 172.30.30.6
+rtr1:
+    username: 
+    password: 
+    platform: linux
+    hostname: 172.30.30.2
+sw1:
+    username: 
+    password: 
+    platform: linux
+    hostname: 172.30.30.3

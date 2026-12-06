@@ -20,6 +20,7 @@ from backend.application.use_cases.submit_request import (
     SubmitRequestCommand,
     SubmitRequestUseCase,
 )
+from backend.core.metrics import record_provisioning_request
 from backend.domain.exceptions import ResourceNotFoundError
 from backend.domain.value_objects import Intent, RequestState, TenantId
 from backend.interfaces.deps import get_event_bus, get_request_repo, get_task_queue
@@ -56,6 +57,7 @@ async def submit_request(
             model_version=body.model_version,
         )
     )
+    record_provisioning_request(request.state.value)
     return SubmitRequestResponse.from_domain(request)
 
 
@@ -74,6 +76,7 @@ async def approve_request(
     # task_queue stays None until B6 (Celery in Docker); approve works without it.
     use_case = ApproveRequestUseCase(request_repo, event_bus, task_queue)
     request = await use_case(ApproveRequestCommand(request_id=request_id, approver=body.approver))
+    record_provisioning_request(request.state.value)
     return SubmitRequestResponse.from_domain(request)
 
 

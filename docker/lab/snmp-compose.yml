@@ -1,0 +1,28 @@
+# SNMP simulators impersonating switch / SAN array / router (DOCKER-D).
+# tandrup/snmpsim: mount a walk directory at /usr/local/snmpsim/data; the
+# filename determines the community (public.snmprec -> community "public").
+# Three agents = three devices; our poller uses community "public" (B6) and
+# reaches each by its service name / published UDP port on the lab host.
+name: infra-lab-snmp
+
+services:
+  snmp-sw:
+    image: tandrup/snmpsim:latest
+    volumes:
+      - ./snmp-data/switch:/usr/local/snmpsim/data:ro
+    ports:
+      - "16161:161/udp"
+
+  snmp-san:
+    image: tandrup/snmpsim:latest
+    volumes:
+      - ./snmp-data/san:/usr/local/snmpsim/data:ro
+    ports:
+      - "16162:161/udp"
+
+  snmp-rtr:
+    image: tandrup/snmpsim:latest
+    volumes:
+      - ./snmp-data/router:/usr/local/snmpsim/data:ro
+    ports:
+      - "16163:161/udp"

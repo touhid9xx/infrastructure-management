@@ -10,8 +10,8 @@ driver failures are marked FAILED by execute_request and not retried.
 from __future__ import annotations
 
 import asyncio
-from collections.abc import Callable, Coroutine, Mapping
-from typing import Any
+from collections.abc import Awaitable, Callable, Coroutine, Mapping
+from typing import Any, cast
 
 from celery import Celery
 
@@ -87,4 +87,24 @@ class CeleryTaskQueue:
         result = await loop.run_in_executor(
             None, lambda: self._app.send_task(task_name, kwargs=dict(payload))
         )
+        await self._refresh_queue_depth()
         return str(result.id)
+
+    async def _refresh_queue_depth(self) -> None:
+        """Best-effort celery_queue_depth gauge from the broker list length."""
+        try:
+            broker_url = getattr(self._app.conf, "broker_url", None)
+            if not isinstance(broker_url, str) or not broker_url.startswith("redis"):
+                return
+            import redis.asyncio as redis_asyncio
+
+            from backend.core.metrics import set_celery_queue_depth
+
+            client = redis_asyncio.from_url(broker_url)
+            try:
+                depth = await cast(Awaitable[int], client.llen("celery"))
+                set_celery_queue_depth(int(depth))
+            finally:
+                await client.aclose()
+        except Exception:  # noqa: BLE001 - metrics must never break enqueue
+            return
