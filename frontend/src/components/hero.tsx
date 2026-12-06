@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { motion } from "framer-motion";
 import { ArrowRight } from "lucide-react";
 
@@ -39,11 +40,13 @@ export function Hero() {
           </p>
 
           <div className="mt-7 flex flex-wrap items-center gap-3">
-            <Button size="lg" disabled aria-disabled="true">
-              Open requests
-              <ArrowRight aria-hidden="true" />
+            <Button size="lg" asChild>
+              <Link href="/inventory">
+                View inventory
+                <ArrowRight aria-hidden="true" />
+              </Link>
             </Button>
-            <span className="text-sm text-muted-foreground">Dashboard arrives in FRONTEND-F2</span>
+            <span className="text-sm text-muted-foreground">Static mock in F2 — live API in F3</span>
           </div>
 
           <ul aria-label="Platform capabilities" className="mt-10 flex flex-wrap gap-2">

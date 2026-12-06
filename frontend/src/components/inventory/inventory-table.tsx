@@ -1,0 +1,67 @@
+import { CapabilityChips } from "@/components/inventory/capability-chips";
+import { cn } from "@/lib/utils";
+import type { InventoryNode, NodeStatusCode } from "@/lib/mock/inventory";
+
+const STATUS_STYLES: Record<NodeStatusCode, { label: string; dotClassName: string }> = {
+  up: { label: "Up", dotClassName: "bg-success" },
+  warn: { label: "Warn", dotClassName: "bg-warning" },
+  down: { label: "Down", dotClassName: "bg-destructive" },
+  unreachable: { label: "Unreachable", dotClassName: "bg-muted-foreground" },
+};
+
+function StatusBadge({ status }: { status: NodeStatusCode }) {
+  const style = STATUS_STYLES[status];
+  return (
+    <span className="inline-flex items-center gap-1.5 text-sm font-medium">
+      <span aria-hidden="true" className={cn("size-2 rounded-full", style.dotClassName)} />
+      {style.label}
+    </span>
+  );
+}
+
+/** Static inventory table (F2 mock). Wired to the live API in F3. */
+export function InventoryTable({ nodes }: { nodes: InventoryNode[] }) {
+  return (
+    <div className="glass overflow-x-auto rounded-xl">
+      <table data-testid="inventory-table" className="w-full min-w-[720px] text-left text-sm">
+        <thead>
+          <tr className="border-b border-border text-xs tracking-wider text-muted-foreground uppercase">
+            <th scope="col" className="px-4 py-3 font-semibold">Node</th>
+            <th scope="col" className="px-4 py-3 font-semibold">Vendor / model</th>
+            <th scope="col" className="px-4 py-3 font-semibold">Tenant</th>
+            <th scope="col" className="px-4 py-3 font-semibold">Status</th>
+            <th scope="col" className="px-4 py-3 font-semibold">Capabilities</th>
+            <th scope="col" className="px-4 py-3 font-semibold">Management</th>
+          </tr>
+        </thead>
+        <tbody>
+          {nodes.map((node) => (
+            <tr
+              key={node.id}
+              className="border-b border-border/60 transition-colors last:border-0 hover:bg-accent/10"
+            >
+              <td className="px-4 py-3">
+                <span className="font-semibold">{node.name}</span>
+                <span className="block font-mono text-xs text-muted-foreground">{node.id}</span>
+              </td>
+              <td className="px-4 py-3">
+                {node.vendor}
+                <span className="block text-xs text-muted-foreground">{node.model}</span>
+              </td>
+              <td className="px-4 py-3 font-mono text-xs">{node.tenantId}</td>
+              <td className="px-4 py-3">
+                <StatusBadge status={node.status} />
+              </td>
+              <td className="px-4 py-3">
+                <CapabilityChips capabilities={node.capabilities} />
+              </td>
+              <td className="max-w-56 truncate px-4 py-3 font-mono text-xs text-muted-foreground">
+                {node.mgmtEndpoint}
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}

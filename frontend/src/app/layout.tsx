@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import type { ReactNode } from "react";
 import { Network } from "lucide-react";
 
+import { AppNav } from "@/components/app-nav";
 import { Providers } from "@/components/providers";
 import { ThemeToggle } from "@/components/theme-toggle";
 
@@ -34,7 +35,12 @@ export default function RootLayout({ children }: { children: ReactNode }) {
               <ThemeToggle />
             </div>
           </header>
-          <main>{children}</main>
+          <div className="mx-auto flex w-full max-w-7xl">
+            <aside className="sticky top-16 hidden h-[calc(100vh-4rem)] w-56 shrink-0 border-r border-border lg:block">
+              <AppNav />
+            </aside>
+            <main className="min-w-0 flex-1">{children}</main>
+          </div>
         </Providers>
       </body>
     </html>
