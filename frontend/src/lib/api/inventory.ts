@@ -9,7 +9,7 @@ import { apiFetch } from "@/lib/api/client";
  *   -> 200 application/json: InventoryNode[] (bare array, no envelope)
  * Zod mirrors the backend Pydantic models at the boundary (rule 37).
  */
-export const capabilitySchema = z.enum(["net", "compute", "san", "nas", "os"]);
+export const capabilitySchema = z.enum(["net", "compute", "san", "nas", "os", "wifi"]);
 export type CapabilityCode = z.infer<typeof capabilitySchema>;
 
 export const nodeStatusSchema = z.enum(["up", "down", "warn", "unreachable"]);

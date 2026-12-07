@@ -47,6 +47,7 @@ export default function RootLayout({ children }: { children: ReactNode }) {
             {[
               { label: "Dashboard", href: "/" },
               { label: "Inventory", href: "/inventory" },
+              { label: "Wi-Fi", href: "/wifi-clients" },
               { label: "Requests", href: "/requests" },
               { label: "Drift", href: "/drift" },
             ].map((item) => (

@@ -7,6 +7,7 @@ const CAPABILITY_STYLES: Record<CapabilityCode, { label: string; className: stri
   san: { label: "SAN", className: "bg-success text-white dark:text-emerald-950" },
   nas: { label: "NAS", className: "bg-warning text-amber-950" },
   os: { label: "OS", className: "bg-destructive text-destructive-foreground" },
+  wifi: { label: "WIFI", className: "bg-wifi text-white shadow-[0_0_10px_var(--wifi)]" },
 };
 
 /** Capability badges (design system §4) rendered on inventory rows. */

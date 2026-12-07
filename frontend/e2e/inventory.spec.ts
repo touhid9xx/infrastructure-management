@@ -14,7 +14,7 @@ const MOCK_NODES = [
     tenant_id: "t1",
     mgmt_endpoint: "https://sw-core-01.example.com",
     status: "up",
-    capabilities: ["net", "os"],
+    capabilities: ["net", "os", "wifi"],
     labels: {},
     created_at: "2026-12-06T00:00:00Z",
   },

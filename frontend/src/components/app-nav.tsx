@@ -2,13 +2,14 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Bot, ClipboardList, LayoutDashboard, Server, TriangleAlert } from "lucide-react";
+import { Bot, ClipboardList, LayoutDashboard, Server, TriangleAlert, Wifi } from "lucide-react";
 
 import { cn } from "@/lib/utils";
 
 const NAV_ITEMS = [
   { label: "Dashboard", href: "/" as string | null, icon: LayoutDashboard, badge: null },
   { label: "Inventory", href: "/inventory" as string | null, icon: Server, badge: null },
+  { label: "Wi-Fi clients", href: "/wifi-clients" as string | null, icon: Wifi, badge: null },
   { label: "Requests", href: "/requests" as string | null, icon: ClipboardList, badge: null },
   { label: "Drift", href: "/drift" as string | null, icon: TriangleAlert, badge: null },
   { label: "Assistant", href: null, icon: Bot, badge: "drawer" },
