@@ -7,7 +7,7 @@ export default function WifiClientsPage() {
         <h1 className="text-3xl font-bold tracking-tight">Wi-Fi clients</h1>
         <p className="mt-2 max-w-2xl text-sm text-muted-foreground">
           Devices currently associated with Wi-Fi access points — phones, laptops, and IoT.
-          Live discovery and join/leave streaming arrive in BACKEND-B9 / FRONTEND-F10.
+          Join/leave events stream in live via SSE; no refresh needed.
         </p>
       </div>
       <WifiClientsPageClient />

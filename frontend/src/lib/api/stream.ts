@@ -9,34 +9,37 @@ import { API_BASE_URL } from "@/lib/api/client";
  * EventSource cannot set headers — the B4 stream routes need no auth.
  */
 export interface SseHandlers<T> {
-  onEvent: (event: T) => void;
+  onEvent: (event: T, eventType: string) => void;
   onOpen?: () => void;
   onError?: () => void;
 }
 
 export function connectEventStream<T>(
   path: string,
-  eventName: string,
+  eventName: string | string[],
   parse: (data: unknown) => T | null,
   handlers: SseHandlers<T>,
 ): () => void {
   const source = new EventSource(`${API_BASE_URL}${path}`);
+  const eventNames = Array.isArray(eventName) ? eventName : [eventName];
 
   source.onopen = () => handlers.onOpen?.();
   source.onerror = () => handlers.onError?.();
-  source.addEventListener(eventName, (message: MessageEvent) => {
-    try {
-      const raw: unknown = JSON.parse(String(message.data));
-      const parsed = parse(raw);
-      if (parsed !== null) {
-        handlers.onEvent(parsed);
-      } else {
+  for (const name of eventNames) {
+    source.addEventListener(name, (message: MessageEvent) => {
+      try {
+        const raw: unknown = JSON.parse(String(message.data));
+        const parsed = parse(raw);
+        if (parsed !== null) {
+          handlers.onEvent(parsed, name);
+        } else {
+          handlers.onError?.();
+        }
+      } catch {
         handlers.onError?.();
       }
-    } catch {
-      handlers.onError?.();
-    }
-  });
+    });
+  }
 
   return () => {
     source.close();

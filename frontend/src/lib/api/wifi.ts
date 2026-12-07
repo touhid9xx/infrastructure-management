@@ -29,18 +29,16 @@ export function fetchWifiClients(signal?: AbortSignal): Promise<WiFiClient[]> {
   return apiFetch("/api/v1/wifi/clients", wifiClientsResponseSchema, { signal });
 }
 
-/**
- * F9: mock-backed query (same key + schema as the live hook in F10).
- * The mock lives in lib/mock/wifi-clients.ts and is Zod-parsed here so the
- * table renders through exactly the boundary validation the API will use.
- */
+/** F10: live query against GET /api/v1/wifi/clients (B9). */
 export function useWifiClients() {
   return useQuery({
     queryKey: wifiKeys.clients(),
-    queryFn: async ({ signal }) => {
-      const { MOCK_WIFI_CLIENTS } = await import("@/lib/mock/wifi-clients");
-      void signal;
-      return wifiClientsResponseSchema.parse(MOCK_WIFI_CLIENTS);
-    },
+    queryFn: ({ signal }) => fetchWifiClients(signal),
   });
+}
+
+/** SSE join/leave payloads carry the full client shape (+ an `event` key). */
+export function parseWifiClientEvent(data: unknown): WiFiClient | null {
+  const parsed = wifiClientSchema.safeParse(data);
+  return parsed.success ? parsed.data : null;
 }

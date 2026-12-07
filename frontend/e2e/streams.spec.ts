@@ -56,7 +56,9 @@ function stubEventSource(): void {
   win.__sseInstances = instances;
   win.__sseDispatch = (type: string, data: string): number => {
     for (const source of instances) {
-      source.dispatch(type, data);
+      if (!source.closed) {
+        source.dispatch(type, data);
+      }
     }
     return instances.length;
   };

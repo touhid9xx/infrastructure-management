@@ -1,9 +1,22 @@
 "use client";
 
+import { useEffect, useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import { AlertTriangle, Inbox, RotateCcw, Wifi } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
-import { useWifiClients, type WiFiClient } from "@/lib/api/wifi";
+import {
+  parseWifiClientEvent,
+  useWifiClients,
+  wifiKeys,
+  type WiFiClient,
+} from "@/lib/api/wifi";
+import { connectEventStream } from "@/lib/api/stream";
+import { toastDeviceJoined, toastDeviceLeft } from "@/lib/toast";
+import { cn } from "@/lib/utils";
+
+const JOINED = "infra.wifi.client_joined";
+const LEFT = "infra.wifi.client_left";
 
 function SignalCell({ strength }: { strength: number }) {
   const percent = Math.max(0, Math.min(100, strength + 100));
@@ -67,15 +80,53 @@ function ClientsTable({ clients }: { clients: WiFiClient[] }) {
   );
 }
 
-/** Wi-Fi clients surface (F9 mock query; F10 wires the live API + SSE). */
+/** Wi-Fi clients surface (F10: live API + SSE-driven cache updates). */
 export function WifiClientsPageClient() {
   const { data, status, error, refetch } = useWifiClients();
+  const queryClient = useQueryClient();
+  const [live, setLive] = useState(false);
+
+  useEffect(() => {
+    const close = connectEventStream("/api/v1/wifi/stream", [JOINED, LEFT], parseWifiClientEvent, {
+      onOpen: () => setLive(true),
+      onError: () => setLive(false),
+      onEvent: (client, eventType) => {
+        queryClient.setQueryData<WiFiClient[]>(wifiKeys.clients(), (previous) => {
+          const current = previous ?? [];
+          if (eventType === JOINED) {
+            const existing = current.filter((item) => item.mac_address !== client.mac_address);
+            return [client, ...existing];
+          }
+          return current.filter((item) => item.mac_address !== client.mac_address);
+        });
+        if (eventType === JOINED) {
+          toastDeviceJoined(client.hostname);
+        } else {
+          toastDeviceLeft(client.hostname);
+        }
+      },
+    });
+    return close;
+  }, [queryClient]);
 
   return (
     <div>
-      <div className="mb-4 flex items-center gap-2 text-sm text-muted-foreground">
+      <div className="mb-4 flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
         <Wifi aria-hidden="true" className="size-4 text-wifi" />
-        Mock discovery data in F9 — live scanning lands in BACKEND-B9 / FRONTEND-F10.
+        Live from GET /api/v1/wifi/clients — join/leave events stream via SSE.
+        <span
+          data-testid="wifi-live-indicator"
+          className="ml-auto inline-flex items-center gap-1.5 text-xs font-medium"
+        >
+          <span
+            aria-hidden="true"
+            className={cn(
+              "size-2.5 rounded-full",
+              live ? "animate-pulse bg-success" : "bg-destructive",
+            )}
+          />
+          {live ? "Live" : "Offline"}
+        </span>
       </div>
 
       {status === "pending" && (
