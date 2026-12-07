@@ -45,27 +45,38 @@ class DomainEventConsumer:
         consumer: _ConsumerPort | None = None,
     ) -> None:
         self._closed = False
+        self._bootstrap_servers = bootstrap_servers
+        self._group_id = group_id
+        # Injected consumers (tests) are shared; real-mode streams each get
+        # a FRESH consumer — closing one client's stream must never poison
+        # the next ("Consumer closed" on subscribe otherwise).
+        self._owns_consumer = consumer is None
         if consumer is not None:
             self._consumer: _ConsumerPort = consumer
         else:
-            self._consumer = cast(
-                _ConsumerPort,
-                Consumer(
-                    {
-                        "bootstrap.servers": bootstrap_servers,
-                        "group.id": group_id,
-                        "auto.offset.reset": "latest",
-                        "enable.auto.commit": True,
-                    }
-                ),
-            )
+            self._consumer = self._new_consumer()
+
+    def _new_consumer(self) -> _ConsumerPort:
+        return cast(
+            _ConsumerPort,
+            Consumer(
+                {
+                    "bootstrap.servers": self._bootstrap_servers,
+                    "group.id": self._group_id,
+                    "auto.offset.reset": "latest",
+                    "enable.auto.commit": True,
+                }
+            ),
+        )
 
     def subscribe(self, topics: Sequence[str]) -> None:
         self._consumer.subscribe(list(topics))
 
-    async def poll_once(self, timeout: float = 0.5) -> tuple[str, dict[str, Any]] | None:
+    async def _poll_from(
+        self, consumer: _ConsumerPort, timeout: float = 0.5
+    ) -> tuple[str, dict[str, Any]] | None:
         loop = asyncio.get_running_loop()
-        message = await loop.run_in_executor(None, self._consumer.poll, timeout)
+        message = await loop.run_in_executor(None, consumer.poll, timeout)
         if message is None or message.error():
             return None
         raw = message.value()
@@ -77,15 +88,21 @@ class DomainEventConsumer:
             logger.warning("kafka_malformed_event topic=%s", message.topic())
             return None
 
+    async def poll_once(self, timeout: float = 0.5) -> tuple[str, dict[str, Any]] | None:
+        return await self._poll_from(self._consumer, timeout)
+
     async def stream(
         self,
         topics: tuple[str, ...],
         request_id: str | None = None,
     ) -> AsyncGenerator[tuple[str, Mapping[str, Any]], None]:
-        self.subscribe(topics)
+        # Real mode: fresh consumer per stream, closed when this stream ends.
+        # Injected mode (tests): shared fake, closed via aclose() as before.
+        consumer = self._new_consumer() if self._owns_consumer else self._consumer
+        consumer.subscribe(list(topics))
         try:
             while True:
-                item = await self.poll_once()
+                item = await self._poll_from(consumer)
                 if item is None:
                     await asyncio.sleep(0.01)
                     continue
@@ -94,7 +111,11 @@ class DomainEventConsumer:
                     continue
                 yield topic, event
         finally:
-            await self.aclose()
+            if self._owns_consumer:
+                loop = asyncio.get_running_loop()
+                await loop.run_in_executor(None, consumer.close)
+            else:
+                await self.aclose()
 
     async def aclose(self) -> None:
         if self._closed:

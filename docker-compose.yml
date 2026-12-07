@@ -1,3 +1,9 @@
+# Canonical full stack (BACKEND-B7): api + worker + postgres + split Redis
+# (cache/queue) + Kafka + Prometheus/Grafana + SNMP simulation lab.
+# (docker-compose.prod.yml from DOCKER-D is retained for parity; this file
+# is the single docker compose entry point going forward.)
+#   docker compose up -d
+
 services:
   postgres:
     image: postgres:16-alpine
@@ -6,7 +12,7 @@ services:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-infra}
       POSTGRES_DB: ${POSTGRES_DB:-infra}
     ports:
-      - "5432:5432"
+      - "${POSTGRES_PORT:-5432}:5432"
     volumes:
       - postgres_data:/var/lib/postgresql/data
     healthcheck:
@@ -17,16 +23,26 @@ services:
     networks:
       - infra-net
 
-  redis:
+  # Cache (LRU, evictable) and queue (noeviction, AOF) are PHYSICALLY
+  # separate Redis instances in prod (dev compose shares one, DB 0/1).
+  redis-cache:
     image: redis:7-alpine
-    # B1: one physical instance, two logical DBs (0=cache, 1=Celery broker).
-    # Split into redis-cache / redis-queue services before Celery lands (B6/B7):
-    # a cache instance must never be able to evict Celery task state.
-    command: ["redis-server", "--appendonly", "yes"]
-    ports:
-      - "6379:6379"
+    command: ["redis-server", "--appendonly", "yes", "--maxmemory", "256mb", "--maxmemory-policy", "allkeys-lru"]
     volumes:
-      - redis_data:/data
+      - redis_cache_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+    networks:
+      - infra-net
+
+  redis-queue:
+    image: redis:7-alpine
+    command: ["redis-server", "--appendonly", "yes", "--maxmemory-policy", "noeviction"]
+    volumes:
+      - redis_queue_data:/data
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]
       interval: 5s
@@ -42,9 +58,8 @@ services:
       KAFKA_PROCESS_ROLES: "broker,controller"
       KAFKA_CONTROLLER_QUORUM_VOTERS: "1@kafka:9093"
       CLUSTER_ID: "MkU3OEVBNTcwNTJENDM2Qk"
-      # PLAINTEXT_HOST must bind a DIFFERENT container port than PLAINTEXT
-      # (Kafka rejects duplicate listener ports at startup). Host clients reach
-      # it via the 9092:19092 publish below; container clients use kafka:9092.
+      # Host listener on container 19092 (duplicate listener ports are illegal);
+      # host clients publish 9092:19092, container clients use kafka:9092.
       KAFKA_LISTENERS: "PLAINTEXT://:9092,CONTROLLER://:9093,PLAINTEXT_HOST://:19092"
       KAFKA_ADVERTISED_LISTENERS: "PLAINTEXT://kafka:9092,PLAINTEXT_HOST://localhost:9092"
       KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: "CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT,PLAINTEXT_HOST:PLAINTEXT"
@@ -69,9 +84,9 @@ services:
       - --config.file=/etc/prometheus/prometheus.yml
       - --storage.tsdb.path=/prometheus
     ports:
-      - "9090:9090"
+      - "${PROMETHEUS_PORT:-9090}:9090"
     volumes:
-      - ./prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./prometheus/prometheus.prod.yml:/etc/prometheus/prometheus.yml:ro
       - prometheus_data:/prometheus
     networks:
       - infra-net
@@ -83,8 +98,7 @@ services:
       GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:-admin}
       GF_USERS_ALLOW_SIGN_UP: "false"
     ports:
-      # 3001 on the host so Grafana never collides with the Next.js frontend (3000).
-      - "3001:3000"
+      - "${GRAFANA_PORT:-3001}:3000"
     volumes:
       - ./grafana/provisioning:/etc/grafana/provisioning:ro
       - grafana_data:/var/lib/grafana
@@ -93,12 +107,109 @@ services:
     networks:
       - infra-net
 
+  api:
+    build:
+      context: ./backend
+      dockerfile: docker/Dockerfile.api
+    environment:
+      DATABASE_URL: postgresql+asyncpg://infra:infra@postgres:5432/infra
+      REDIS_URL: redis://redis-cache:6379/0
+      REDIS_BROKER_URL: redis://redis-queue:6379/1
+      KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+      # Demo default: simulation transports until live lab clients bind (DOCKER-D).
+      VENDOR_TRANSPORT: ${VENDOR_TRANSPORT:-simulation}
+      OLLAMA_BASE_URL: ${OLLAMA_BASE_URL:-http://ollama:11434}
+    ports:
+      - "${API_PORT:-8000}:8000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis-cache:
+        condition: service_healthy
+      redis-queue:
+        condition: service_healthy
+      kafka:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/healthz')"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 20s
+    networks:
+      - infra-net
+
+  worker:
+    build:
+      context: ./backend
+      dockerfile: docker/Dockerfile.worker
+    environment:
+      DATABASE_URL: postgresql+asyncpg://infra:infra@postgres:5432/infra
+      REDIS_URL: redis://redis-cache:6379/0
+      REDIS_BROKER_URL: redis://redis-queue:6379/1
+      KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+      VENDOR_TRANSPORT: ${VENDOR_TRANSPORT:-simulation}
+      OLLAMA_BASE_URL: ${OLLAMA_BASE_URL:-http://ollama:11434}
+    # Dockerfile CMD already runs celery worker -B (embedded beat for reconcile).
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis-cache:
+        condition: service_healthy
+      redis-queue:
+        condition: service_healthy
+      kafka:
+        condition: service_healthy
+    networks:
+      - infra-net
+
+  # SNMP simulation lab (DOCKER-D): switch / SAN / router walks.
+  snmp-sw:
+    image: tandrup/snmpsim:latest
+    volumes:
+      - ./docker/lab/snmp-data/switch:/usr/local/snmpsim/data:ro
+    ports:
+      - "16161:161/udp"
+    networks:
+      - infra-net
+
+  snmp-san:
+    image: tandrup/snmpsim:latest
+    volumes:
+      - ./docker/lab/snmp-data/san:/usr/local/snmpsim/data:ro
+    ports:
+      - "16162:161/udp"
+    networks:
+      - infra-net
+
+  snmp-rtr:
+    image: tandrup/snmpsim:latest
+    volumes:
+      - ./docker/lab/snmp-data/router:/usr/local/snmpsim/data:ro
+    ports:
+      - "16163:161/udp"
+    networks:
+      - infra-net
+
+  ollama:
+    image: ollama/ollama:latest
+    profiles:
+      - llm
+    ports:
+      - "11434:11434"
+    volumes:
+      - ollama_data:/root/.ollama
+    networks:
+      - infra-net
+
 volumes:
   postgres_data:
-  redis_data:
+  redis_cache_data:
+  redis_queue_data:
   kafka_data:
   prometheus_data:
   grafana_data:
+  ollama_data:
 
 networks:
   infra-net:

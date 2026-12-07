@@ -256,6 +256,20 @@ def test_approve_flow_and_self_approval_403(api_client: TestClient) -> None:
     assert [r["id"] for r in listed.json()] == [request_id]
 
 
+def test_reject_flow_returns_202_rejected(api_client: TestClient) -> None:
+    submitted = api_client.post("/api/v1/requests", json=SUBMIT_BODY)
+    request_id = submitted.json()["request_id"]
+
+    rejected = api_client.post(
+        f"/api/v1/requests/{request_id}/reject", json={"approver": "bob@example.com"}
+    )
+
+    assert rejected.status_code == 202
+    assert rejected.json()["state"] == "REJECTED"
+    fetched = api_client.get(f"/api/v1/requests/{request_id}")
+    assert fetched.json()["state"] == "REJECTED"
+
+
 def test_stream_events_sse_filters_by_request_id(api_client: TestClient, app: FastAPI) -> None:
     response = api_client.get("/api/v1/stream/events", params={"request_id": "r-1"})
 

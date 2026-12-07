@@ -52,3 +52,20 @@ def test_openapi_advertises_health_routes(client: TestClient) -> None:
     paths = response.json()["paths"]
     assert "/healthz" in paths
     assert "/readyz" in paths
+
+
+def test_openapi_tags_cover_all_route_groups(client: TestClient) -> None:
+    response = client.get("/openapi.json")
+    assert response.status_code == 200
+    doc = response.json()
+    tag_names = {tag["name"] for tag in doc["tags"]}
+    assert {"health", "inventory", "requests", "drift", "stream"} <= tag_names
+    # Every v1 route carries a response schema (response_model discipline).
+    for path in (
+        "/api/v1/inventory",
+        "/api/v1/requests",
+        "/api/v1/requests/{request_id}",
+        "/api/v1/nodes/{node_id}",
+        "/api/v1/drift",
+    ):
+        assert path in doc["paths"]

@@ -239,6 +239,45 @@ async def test_stream_events_use_case_forwards_filtered_events() -> None:
     assert fake.closed is True
 
 
+async def test_kafka_consumer_stream_creates_fresh_consumer_each_time(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import backend.infrastructure.external.kafka_consumer as consumer_module
+
+    created: list[FakeConsumer] = []
+
+    def fake_factory() -> FakeConsumer:
+        fake = FakeConsumer(
+            [
+                FakeMessage(
+                    "infra.request.created",
+                    serialize_event({"request_id": "r-1", "state": "PENDING_APPROVAL"}),
+                )
+            ]
+        )
+        created.append(fake)
+        return fake
+
+    monkeypatch.setattr(consumer_module, "Consumer", lambda _config: fake_factory())
+    consumer = DomainEventConsumer("localhost:9092")
+
+    first = consumer.stream(("infra.request.created",), request_id="r-1")
+    _topic, event = await first.__anext__()
+    assert event["request_id"] == "r-1"
+    await first.aclose()
+
+    second = consumer.stream(("infra.request.created",), request_id="r-1")
+    _topic2, event2 = await second.__anext__()
+    assert event2["request_id"] == "r-1"
+    await second.aclose()
+
+    # Two streams -> two distinct consumers, each closed at stream end.
+    assert len(created) == 3  # constructor placeholder + one per stream
+    assert created[1].closed is True
+    assert created[2].closed is True
+    await consumer.aclose()
+
+
 async def test_kafka_consumer_default_construction_closes() -> None:
     consumer = DomainEventConsumer("localhost:9092")
     await consumer.aclose()

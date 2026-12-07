@@ -13,6 +13,7 @@ from typing import Any
 
 from backend.application.ports import EventStreamPort
 from backend.application.use_cases.approve_request import REQUEST_APPROVED_TOPIC
+from backend.application.use_cases.reject_request import REQUEST_REJECTED_TOPIC
 from backend.application.use_cases.submit_request import REQUEST_CREATED_TOPIC
 
 DRIFT_DETECTED_TOPIC = "infra.drift.detected"
@@ -20,6 +21,7 @@ DRIFT_DETECTED_TOPIC = "infra.drift.detected"
 DEFAULT_TOPICS: tuple[str, ...] = (
     REQUEST_CREATED_TOPIC,
     REQUEST_APPROVED_TOPIC,
+    REQUEST_REJECTED_TOPIC,
     DRIFT_DETECTED_TOPIC,
 )
 

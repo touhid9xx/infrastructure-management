@@ -31,6 +31,25 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         title="IT Infrastructure Management Platform",
         version="0.1.0",
         lifespan=lifespan,
+        openapi_tags=[
+            {"name": "health", "description": "Liveness/readiness probes and metrics."},
+            {
+                "name": "inventory",
+                "description": "Managed-node inventory, node detail, and relationships.",
+            },
+            {
+                "name": "requests",
+                "description": "Provisioning requests: submit, approve, reject, poll.",
+            },
+            {
+                "name": "drift",
+                "description": "Drift findings and resolution (accept actual / enforce desired).",
+            },
+            {
+                "name": "stream",
+                "description": "Server-Sent Events: live metrics and domain events.",
+            },
+        ],
     )
     app.state.settings = resolved
 

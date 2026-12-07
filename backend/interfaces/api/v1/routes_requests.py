@@ -16,6 +16,10 @@ from backend.application.use_cases.approve_request import (
     ApproveRequestCommand,
     ApproveRequestUseCase,
 )
+from backend.application.use_cases.reject_request import (
+    RejectRequestCommand,
+    RejectRequestUseCase,
+)
 from backend.application.use_cases.submit_request import (
     SubmitRequestCommand,
     SubmitRequestUseCase,
@@ -76,6 +80,23 @@ async def approve_request(
     # task_queue stays None until B6 (Celery in Docker); approve works without it.
     use_case = ApproveRequestUseCase(request_repo, event_bus, task_queue)
     request = await use_case(ApproveRequestCommand(request_id=request_id, approver=body.approver))
+    record_provisioning_request(request.state.value)
+    return SubmitRequestResponse.from_domain(request)
+
+
+@router.post(
+    "/requests/{request_id}/reject",
+    response_model=SubmitRequestResponse,
+    status_code=status.HTTP_202_ACCEPTED,
+)
+async def reject_request(
+    body: ApproveRequestBody,
+    request_id: UUID = Path(),
+    request_repo: RequestRepositoryPort = Depends(get_request_repo),
+    event_bus: EventBusPort | None = Depends(get_event_bus),
+) -> SubmitRequestResponse:
+    use_case = RejectRequestUseCase(request_repo, event_bus)
+    request = await use_case(RejectRequestCommand(request_id=request_id, actor=body.approver))
     record_provisioning_request(request.state.value)
     return SubmitRequestResponse.from_domain(request)
 

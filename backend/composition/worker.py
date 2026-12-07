@@ -20,9 +20,11 @@ from backend.application.use_cases.execute_request import ExecuteRequestUseCase
 from backend.application.use_cases.reconcile_node import ReconcileNodeUseCase
 from backend.composition.container import Container, build_container
 from backend.core.config import Settings, load_settings
-from backend.core.logging import configure_logging
+from backend.core.logging import configure_logging, get_logger
 from backend.core.metrics import observe_provisioning_duration, record_drift_findings
 from backend.infrastructure.external.celery_queue import create_celery_app, register_tasks
+
+logger = get_logger(__name__)
 
 
 def build_worker_container(settings: Settings | None = None) -> Container:
@@ -63,10 +65,16 @@ async def reconcile_all_nodes(container: Container) -> dict[str, Any]:
     inventory = _require(container.inventory_repo, "inventory_repo")
     nodes = await inventory.list()
     total = 0
+    succeeded = 0
     for node in nodes:
-        result = await reconcile_node_by_id(str(node.id), container)
+        try:
+            result = await reconcile_node_by_id(str(node.id), container)
+        except Exception:  # noqa: BLE001 - one bad node must not stop the sweep
+            logger.warning("reconcile_failed node=%s", node.name, exc_info=True)
+            continue
+        succeeded += 1
         total += int(result["findings_created"])
-    return {"nodes": len(nodes), "findings_created": total}
+    return {"nodes": len(nodes), "succeeded": succeeded, "findings_created": total}
 
 
 def build_celery_app(settings: Settings | None = None) -> Celery:
