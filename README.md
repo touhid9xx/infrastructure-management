@@ -1,173 +1,266 @@
 # IT Infrastructure Management Platform
 
-Capability-based management of **network**, **OS**, **virtualization**, and
-**storage** resources. Operators submit provisioning requests that flow through
-an approval gate, then execute via vendor adapters. Real-time metrics and
-drift detection stream to the UI via SSE. An optional local LLM (Ollama
-qwen2) provides advisory summaries and proposed intents — execution always
-re-enters the deterministic request pipeline.
+A capability-based platform for managing **network, operating systems,
+virtualization, block storage, file storage, and Wi-Fi** resources from a
+single machine — with approval-gated provisioning, vendor driver adapters,
+Kafka-backed event streaming, drift detection, and an advisory local LLM.
 
-## Architecture — onion + SPE
+Everything runs locally: Docker provides the infrastructure and a
+Containerlab/SNMP simulation lab stands in for physical hardware. No
+enterprise hardware, cloud account, or external network service is required.
+
+---
+
+## 1. Project summary
+
+Operators submit provisioning requests (create a VLAN, spin up a VM, allocate
+a SAN volume…) that flow through a deterministic pipeline:
+
+```
+submit ──► PENDING_APPROVAL ──► APPROVING ──► PROVISIONING ──► COMPLETED / FAILED
+                  │ reject            │
+                  └──────► REJECTED   └── executed by a Celery worker
+                                          via a vendor driver adapter
+```
+
+Every state transition publishes a domain event to **Kafka**; the UI consumes
+metrics and events live over **SSE**. A periodic **reconciler** compares
+enumerated reality against the inventory record and raises **drift findings**.
+A local **Ollama (qwen2)** assistant can *propose* intents — advisory only —
+which a human then sends through the same approval pipeline. Nothing executes
+directly from the LLM.
+
+## 2. Objectives & achievements
+
+**Objective:** manage network, OS, virtualization, SAN/NAS storage (and later
+Wi-Fi) on one machine, with strictly enforced architecture and full
+code-agent verifiability (every stage gated by tests/builds/headless checks).
+
+**Achieved**
+
+- **Capability-based inventory** — nodes carry any subset of
+  `{net, compute, san, nas, os, wifi}` simultaneously (e.g. a NAS that also
+  hosts VMs, an access point that is also a network switch). No fat "Device"
+  aggregate; vendor payloads never leak into the domain.
+- **Approval-gated provisioning** — submit → approve (approver ≠ requester)
+  → enqueue → driver execution, with idempotency keys, persisted steps, and
+  terminal failure recording.
+- **Vendor drivers behind ports** — Cisco IOS, libvirt, and NetApp ONTAP
+  adapters translate intents to vendor operations; live transports bind to
+  the lab, simulation transports demo honestly by default.
+- **Real-time drift detection** — SNMP enumeration reconciled against
+  inventory on a Celery beat; findings stream to the UI with
+  accept-actual / enforce-desired resolution (enforce opens a normal
+  provisioning request).
+- **Wi-Fi discovery** — access points scan associated clients; joins/leaves
+  diff against cached state, emit Kafka events, and update the UI live.
+- **Simulation lab** — Containerlab FRR topology, Ganesha NFS + tgt iSCSI
+  targets, three SNMP simulators impersonating switch/SAN/router, and a
+  periodic Wi-Fi client simulator — all demonstrable on one workstation.
+- **Machine-checkable quality** — 204 backend tests (≥80% coverage gate,
+  ruff + mypy strict), 27 Playwright browserless UI tests, AST architecture
+  test enforcing layer rules in CI.
+
+## 3. Architecture overview
+
+### Onion + SPE (Single Point of Entry)
 
 Dependencies point **inward only**. `composition/` is the single point of
-entry (SPE): the only place adapters are instantiated and the only place
-`FastAPI()` is constructed. Enforced by an AST architecture test in CI.
+entry: the only place concrete adapters are constructed and the only place
+`FastAPI()` is built. The rule set is enforced by
+`backend/tests/unit/test_architecture.py` (AST import scan, CI-blocking).
 
 ```
-        ┌────────────────────────────────────────────────┐
-        │                composition/ (SPE)              │
-        │   app_factory · container · lifespan · worker  │
-        └───────┬──────────────────┬─────────────────────┘
-                │ wires            │ wires
-        ┌───────▼───────┐  ┌───────▼────────────────────┐
-        │ interfaces/   │  │ infrastructure/            │
-        │ routers, DI,  │  │ repositories · drivers ·   │
-        │ SSE, schemas  │  │ external (Kafka/Celery/    │
-        └───────┬───────┘  │ SNMP/Ollama adapters)      │
-                │ ports    └───────┬────────────────────┘
-                └────────┬─────────┘
-        ┌───────────────▼────────────────────┐
-        │            application/            │
-        │   use cases + ports (Protocols)    │
-        └───────────────┬────────────────────┘
-                    uses│
-        ┌───────────────▼────────────────────┐
-        │              domain/               │
-        │ entities · capabilities · values   │
-        └────────────────────────────────────┘
+        ┌──────────────────────────────────────────────────┐
+        │               composition/  (SPE)                │
+        │    app_factory · container · lifespan · worker   │
+        └──────────┬───────────────────────┬───────────────┘
+                   │ wires                 │ wires
+        ┌──────────▼───────────┐ ┌─────────▼──────────────────┐
+        │     interfaces/      │ │      infrastructure/       │
+        │ routers · schemas    │ │ repositories · drivers ·   │
+        │ SSE endpoints · DI   │ │ external adapters          │
+        │ (depends on ports)   │ │ (Kafka, Celery, SNMP, LLM) │
+        └──────────┬───────────┘ └─────────┬──────────────────┘
+                   │  application ports    │ implements ports
+                   └──────────┬────────────┘
+        ┌─────────────────────▼─────────────────────┐
+        │                application/               │
+        │ use cases + ports (typing.Protocol)       │
+        └─────────────────────┬─────────────────────┘
+                              │ uses
+        ┌─────────────────────▼─────────────────────┐
+        │                  domain/                  │
+        │ entities · capabilities · value objects   │
+        │ exceptions (pure Python, zero I/O)        │
+        └───────────────────────────────────────────┘
 ```
 
-### Module map
+**Dependency rules**
 
-```
-backend/
-  domain/          entities.py capabilities.py value_objects.py exceptions.py
-  application/     ports.py use_cases/{submit,approve,reject,execute}_request.py
-                   use_cases/{query_inventory,stream_events,reconcile_node,resolve_drift}.py
-  infrastructure/
-    repositories/  sqlalchemy_{inventory,request,drift}.py redis_cache.py
-    drivers/       registry.py net_cisco_ios/ compute_libvirt/ san_netapp_ontap/
-                   (+ net_juniper/ compute_vsphere/ nas_nfs/ os_linux_ssh/ os_windows_winrm/)
-    external/      kafka_producer.py kafka_consumer.py celery_queue.py
-                   snmp_poller.py redis_metrics.py ollama_llm.py (assistant stage)
-  interfaces/      api/v1/{routes_health,routes_inventory,routes_requests,
-                   routes_drift,routes_stream}.py schemas/ deps.py errors.py
-                   middleware/request_id.py
-  composition/     app_factory.py container.py lifespan.py worker.py
-  core/            config.py logging.py metrics.py
-  alembic/         env.py versions/0001_initial.py 0002_drift_finding.py
-docker/lab/        Containerlab topology + FRR configs + lab host + SNMP walks + seed SQL
-frontend/          Next.js 16 app (see frontend/README.md)
-```
+| Layer | May import | Must never import |
+|---|---|---|
+| `domain/` | nothing | FastAPI, Kafka, Redis, Celery, SQLAlchemy, pydantic, any I/O |
+| `application/` | `domain/` (+ stdlib) | FastAPI, vendor SDKs, infrastructure, interfaces |
+| `infrastructure/` | `domain/`, `application/` | `interfaces/` |
+| `interfaces/` | `application/` ports & use cases, `domain/` exceptions | `infrastructure/` (only via ports from the container) |
+| `composition/` | everything | — (the only wiring point) |
 
-Domain speaks in `ManagedNode`, `ProvisioningRequest`, `Vlan`, `Vm`,
-`BlockVolume`, `FileShare` — never in vendor shapes. Vendor payloads live in
-adapter DTOs only. Every request state transition publishes a Kafka event;
-the log is the audit source of truth.
+### Capability model
 
-## Running it
+Capabilities are composable traits, not a device hierarchy:
 
-### Full stack (one command, canonical from B7)
+| Capability | Persists as | Structural protocol | Example node |
+|---|---|---|---|
+| Network | `net` | `NetworkCapable` (.vlans) | core switch |
+| Compute | `compute` | `ComputeCapable` (.vms) | hypervisor |
+| Block storage | `san` | `BlockStorageCapable` (.block_volumes) | SAN array |
+| File storage | `nas` | `FileStorageCapable` (.file_shares) | NAS + VM host |
+| OS | `os` | `OsCapable` (.services, .packages) | Windows/Linux server |
+| Wi-Fi | `wifi` | `WiFiCapable` (.list_connected_clients()) | access point |
+
+Drivers are registered by `(capability, vendor)` in a `DriverRegistry`;
+execution resolves through it — adding a vendor means adding one adapter
+package and one registry line.
+
+### Event backbone
+
+Kafka topics: `infra.request.created`, `infra.request.approved`,
+`infra.request.rejected`, `infra.request.provisioning`,
+`infra.request.completed`, `infra.request.failed`, `infra.drift.detected`,
+`infra.wifi.client_joined`, `infra.wifi.client_left` (+ `<topic>.dlq`).
+Redis serves two physically separate roles in the full stack: cache
+(LRU, DB 0) and Celery broker/results (noeviction/AOF, DB 1).
+
+## 4. Tech stack
+
+**Backend** — Python 3.12 · FastAPI · Pydantic v2 + pydantic-settings ·
+SQLAlchemy 2 (async) + Alembic · PostgreSQL · Redis · Celery 5.6 (worker in
+Docker) · Apache Kafka (confluent-kafka) · Prometheus (instrumentator +
+custom counters) · Ollama (qwen2:1.5b on-path, qwen2:7b deep prompts,
+advisory only) · pytest + fakeredis + httpx · ruff · mypy strict
+
+**Frontend** — Next.js 16 (App Router, TypeScript strict, Turbopack) ·
+pnpm only · Tailwind CSS v4 + shadcn/ui tokens · TanStack Query v5 ·
+Zustand (UI state only) · react-hook-form + Zod (mirroring backend schemas) ·
+Chart.js · Framer Motion · Sonner · next-themes · Lucide · Playwright
+(headless `data-testid` gates)
+
+**Infrastructure** — Docker Compose v2 (full stack) · Containerlab (FRR
+switches/routers, Ubuntu hosts) · snmpsim device impersonators ·
+NFS-Ganesha + tgt iSCSI targets · GitHub Actions CI mirroring local gates
+
+## 5. Installation & setup (Windows PowerShell)
+
+Prerequisites: Python 3.12 (`py -3.12`), Node 24 + pnpm (`npm install -g pnpm`
+or `corepack enable`), Docker Desktop (WSL2 backend).
 
 ```powershell
 cd D:\Projects\infrastructure-management
-docker compose up -d
-docker compose ps
-```
 
-Services: `api` (:8000), `worker` (Celery, in Docker), `postgres`,
-`redis-cache` (LRU), `redis-queue` (noeviction/AOF), `kafka`, `prometheus`
-(:9090), `grafana` (:3001, dashboard *Infrastructure Platform Overview*
-pre-provisioned), `snmp-sw/san/rtr` simulators (:16161–16163/udp), optional
-`ollama` (`--profile llm`, :11434). API/worker use **simulation** vendor
-transports by default (`VENDOR_TRANSPORT=simulation`) so the execute
-pipeline completes end-to-end before lab devices bind.
-
-```powershell
-docker compose exec -T api python -m alembic -c backend/alembic.ini upgrade head
-Get-Content docker\lab\seed-nodes.sql | docker compose exec -T postgres psql -U infra -d infra
-```
-
-### Dev mode (native API + Docker worker)
-
-```powershell
+# --- Backend environment (one-time) ---
 py -3.12 -m venv .venv
-.\.venv\Scripts\Activate.ps1   # if blocked: Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass
+.\.venv\Scripts\Activate.ps1
+# If execution policy blocks activation (one-time, this session only):
+#   Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass
 pip install -e "backend[dev]"
 Copy-Item .env.example .env
-docker compose up -d postgres redis kafka prometheus grafana   # dev infra (single Redis, DB 0/1)
-docker build -f backend/docker/Dockerfile.worker -t infra-worker backend/
-docker run -d --name infra-worker-dev --network infrastructure-management_infra-net `
-  -e DATABASE_URL=postgresql+asyncpg://infra:infra@postgres:5432/infra `
-  -e REDIS_BROKER_URL=redis://redis:6379/1 -e REDIS_URL=redis://redis:6379/0 `
-  -e KAFKA_BOOTSTRAP_SERVERS=kafka:9092 -e VENDOR_TRANSPORT=simulation `
-  infra-worker celery -A backend.composition.worker:celery_app worker -B --loglevel=info
-uvicorn backend.main:app --reload --port 8000        # tab 1
-cd frontend; pnpm install; pnpm dev                  # tab 2 (:3000)
+
+# --- Full stack (recommended) ---
+docker compose up -d
+docker compose ps
+docker compose exec -T api python -m alembic -c backend/alembic.ini upgrade head
+Get-Content docker\lab\seed-nodes.sql | docker compose exec -T postgres psql -U infra -d infra
+
+# --- Frontend (native, both modes) ---
+cd frontend
+pnpm install
+Copy-Item .env.example .env.local
+pnpm dev            # http://localhost:3000
 ```
 
-> Frontend note: pnpm only. Playwright runs via `pnpm exec playwright test`
-> (the `pnpm dlx` form cannot coexist with a locally pinned
-> `@playwright/test` — see `frontend/README.md`).
+Optional profiles: `--profile llm` (Ollama, then
+`docker compose exec ollama ollama pull qwen2:1.5b`) and
+`--profile wifi-lab` (periodic Wi-Fi join/leave simulator).
 
-## Lab (DOCKER-D)
+**Dev mode alternative:** run infrastructure only
+(`docker compose up -d postgres redis-cache redis-queue kafka prometheus grafana`),
+the worker container on the compose network (see `docker/lab/README.md`),
+`uvicorn backend.main:app --reload --port 8000` natively, and `pnpm dev` for
+the UI. Note: host-native Kafka clients need a one-time hosts entry
+(`127.0.0.1 kafka`, admin PowerShell) because the broker advertises
+`kafka:9092` — see the lab README troubleshooting section.
 
-Containerlab topology (FRR `sw1`/`rtr1`, Ubuntu `host1`, Ganesha NFS `nfs1`,
-tgt iSCSI `iscsi1`) + SNMP simulators. Full runbook: `docker/lab/README.md`.
+Key URLs: UI http://localhost:3000 · API http://localhost:8000/docs ·
+Prometheus http://localhost:9090 · Grafana http://localhost:3001
+(admin/admin; folder *Infrastructure* → *Infrastructure Platform Overview*).
 
-```bash
-# in WSL2 Ubuntu with Docker + containerlab:
-docker build -t infra-lab-host:latest docker/lab/host
-containerlab deploy -t docker/lab/infra-demo.clab.yml
-containerlab tools netem set --node sw1 --interface eth1 --delay 1000ms   # demo trigger
-```
-
-## API surface (v1, uniform error envelope)
-
-| Endpoint | Purpose |
-|---|---|
-| `GET /healthz` · `/readyz` · `/metrics` | probes + Prometheus |
-| `GET /api/v1/inventory?tenant_id=&capability=` | node list (F3 contract) |
-| `GET /api/v1/nodes/{id}` (+`/relationships`) | node detail |
-| `POST /api/v1/requests` (202) | submit (idempotent) |
-| `POST /api/v1/requests/{id}/approve` · `/reject` (202) | approval gate (actor ≠ requester) |
-| `GET /api/v1/requests/{id}` · `GET /api/v1/requests` | polling / list |
-| `GET /api/v1/drift?node_id=&severity=` | drift findings |
-| `POST /api/v1/drift/{id}/resolve` | accept actual / enforce desired |
-| `GET /api/v1/stream/metrics?capability=` | SSE metric frames (Redis Pub/Sub) |
-| `GET /api/v1/stream/events?request_id=` (alias `task_id`) | SSE domain events (Kafka) |
-
-Errors: `{ "error": { "code", "message", "request_id" } }` — never stack traces.
-OpenAPI with tags at http://localhost:8000/docs.
-
-## Quality gates
+## 6. Running the simulation lab
 
 ```powershell
-.\check.ps1    # ruff --fix --unsafe-fixes -> ruff format -> mypy -> pytest -q
-mypy --config-file backend/pyproject.toml backend          # strict
-pytest backend/tests -q --cov=backend --cov-fail-under=80  # >=80% enforced
+# SNMP simulators (also included as snmp-sw/san/rtr in the root compose):
+docker compose -f docker/lab/snmp-compose.yml up -d
 ```
 
-CI (`.github/workflows/ci.yml`) mirrors these exactly: ruff, mypy strict,
-pytest + coverage gate, `docker compose config`. Frontend gate per stage:
-`pnpm run build` + `pnpm exec playwright test` (headless DOM assertions via
-`data-testid`). Architecture test (`tests/unit/test_architecture.py`) fails
-CI on any onion/SPE import violation.
+In a WSL2 Ubuntu shell with Docker + Containerlab (install:
+`curl -fsSL https://get.containerlab.dev | sudo bash`):
 
-## Configuration (Twelve-Factor)
+```bash
+docker build -t infra-lab-host:latest docker/lab/host
+containerlab deploy -t docker/lab/infra-demo.clab.yml
+containerlab inspect --name infra-demo
+# degrade a link and watch metrics react:
+containerlab tools netem set --node sw1 --interface eth1 --delay 1000ms
+```
 
-All config via env (`.env.example`): `DATABASE_URL`, `REDIS_URL`
-(cache, DB 0), `REDIS_BROKER_URL` (queue, DB 1), `KAFKA_BOOTSTRAP_SERVERS`,
-`CORS_ORIGINS` (allowlist, never `*`), `OLLAMA_BASE_URL`,
-`VENDOR_TRANSPORT` (`unavailable`|`simulation`), `NEXT_PUBLIC_API_BASE_URL`
-(frontend). Validated at startup by pydantic-settings; secrets live only in
-`.env` (gitignored).
+Wi-Fi demo: `.\docker\lab\simulate_wifi_client.ps1 -Cycles 3 -IntervalSeconds 5`
+(or the `wifi-lab` profile above) — joins/leaves appear live on
+http://localhost:3000/wifi-clients with toasts. Full runbook, teardown, and
+honest limitations: [`docker/lab/README.md`](docker/lab/README.md).
 
-## Stage map
+## 7. Testing instructions
 
-B1 skeleton/SPE/CI → F1 Next.js shell · B2 domain/ports/repos → F2 mock
-inventory · B3 Kafka/approve → F3 live inventory · B4 routes/SSE → F4
-requests UI · B5 drivers/registry → F5 node detail · B6 Celery/SNMP/
-reconcile + drift API → F6 real-time UI · DOCKER-D lab → **B7 full compose
-+ reject endpoint + docs (this state)** → F7 AI assistant drawer → F8
-error-boundary/responsive polish.
+Backend (repo root, venv active):
+
+```powershell
+.\check.ps1        # ruff (--fix --unsafe-fixes) + ruff format + mypy + pytest -q
+mypy --config-file backend/pyproject.toml backend        # strict
+pytest backend/tests -q --cov=backend --cov-report=term-missing --cov-fail-under=80
+```
+
+Frontend (from `frontend/`):
+
+```powershell
+pnpm run typecheck
+pnpm run build
+pnpm exec playwright install chromium   # once
+pnpm exec playwright test --reporter=line
+```
+
+Current counts: **204 backend tests** (≥80% coverage gate; unit tests use
+fake ports, integration tests use fakeredis + SQLite + TestClient) and
+**27 Playwright tests** (inventory live query, requests lifecycle, node
+capability tabs, SSE metrics/drift, Wi-Fi live cache updates, full journey,
+mobile viewport, error/not-found surfaces). CI
+(`.github/workflows/ci.yml`) runs the same commands.
+
+## 8. API reference
+
+Interactive OpenAPI at **http://localhost:8000/docs** (tags: health,
+inventory, requests, drift, stream, assistant, wifi). Highlights:
+
+- `GET /healthz` · `/readyz` · `/metrics`
+- `GET /api/v1/inventory?tenant_id=&capability=` · `GET /api/v1/nodes/{id}` (+`/relationships`)
+- `POST /api/v1/requests` (202, idempotent) · `POST …/approve` · `POST …/reject` · `GET …/{id}` · `GET /api/v1/requests`
+- `GET /api/v1/drift?node_id=&severity=` · `POST /api/v1/drift/{id}/resolve`
+- `GET /api/v1/stream/metrics` · `GET /api/v1/stream/events?request_id=` (SSE)
+- `POST /api/v1/assistant/query` (advisory proposal; 503 envelope when Ollama is down)
+- `GET /api/v1/wifi/clients?ap_id=` · `GET /api/v1/wifi/stream` (SSE join/left)
+
+All errors use one envelope: `{ "error": { "code", "message", "request_id" } }`.
+
+---
+
+*Built stage-by-stage (B1–B10 · F1–F10 · DOCKER-D/D2) with machine-checkable
+gates at every step: pytest + ruff + mypy for backend, build + headless
+Playwright for frontend, `docker compose ps` health for infrastructure.*

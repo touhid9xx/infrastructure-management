@@ -12,3 +12,4 @@ node_modules/
 frontend/.next/
 artifacts/
 *.log
+agent.md
