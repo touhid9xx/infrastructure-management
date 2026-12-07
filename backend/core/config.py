@@ -49,6 +49,9 @@ class Settings(BaseSettings):
     # for local/lab demos of the execute pipeline).
     vendor_transport: str = "unavailable"
 
+    # Wi-Fi scanner: simulation clients (demo) vs real arp-scan subprocess.
+    wifi_scanner_simulation: bool = False
+
     readiness_timeout_seconds: float = Field(default=0.5, gt=0, le=5)
 
     @property

@@ -18,8 +18,10 @@ from celery import Celery
 EXECUTE_REQUEST_TASK = "execute_request"
 RECONCILE_NODE_TASK = "reconcile_node"
 RECONCILE_ALL_TASK = "reconcile_all_nodes"
+DISCOVER_WIFI_ALL_TASK = "discover_wifi_all"
 
 RECONCILE_INTERVAL_SECONDS = 300.0
+WIFI_DISCOVERY_INTERVAL_SECONDS = 30.0
 
 
 def create_celery_app(broker_url: str, result_backend: str) -> Celery:
@@ -37,7 +39,11 @@ def create_celery_app(broker_url: str, result_backend: str) -> Celery:
             "reconcile-all-nodes": {
                 "task": RECONCILE_ALL_TASK,
                 "schedule": RECONCILE_INTERVAL_SECONDS,
-            }
+            },
+            "discover-wifi-clients": {
+                "task": DISCOVER_WIFI_ALL_TASK,
+                "schedule": WIFI_DISCOVERY_INTERVAL_SECONDS,
+            },
         },
     )
     return app
@@ -48,6 +54,7 @@ def register_tasks(
     execute_fn: Callable[[str], Coroutine[Any, Any, dict[str, str]]],
     reconcile_fn: Callable[[str], Coroutine[Any, Any, dict[str, Any]]],
     reconcile_all_fn: Callable[[], Coroutine[Any, Any, dict[str, Any]]],
+    discover_all_fn: Callable[[], Coroutine[Any, Any, dict[str, Any]]],
 ) -> None:
     @app.task(  # type: ignore[untyped-decorator]
         name=EXECUTE_REQUEST_TASK,
@@ -74,6 +81,10 @@ def register_tasks(
     @app.task(name=RECONCILE_ALL_TASK)  # type: ignore[untyped-decorator]
     def _reconcile_all() -> dict[str, Any]:
         return asyncio.run(reconcile_all_fn())
+
+    @app.task(name=DISCOVER_WIFI_ALL_TASK)  # type: ignore[untyped-decorator]
+    def _discover_wifi_all() -> dict[str, Any]:
+        return asyncio.run(discover_all_fn())
 
 
 class CeleryTaskQueue:

@@ -70,6 +70,7 @@ packages = [
     "backend.infrastructure.drivers.nas_nfs",
     "backend.infrastructure.drivers.os_linux_ssh",
     "backend.infrastructure.drivers.os_windows_winrm",
+    "backend.infrastructure.drivers.wifi_scanner",
     "backend.infrastructure.external",
     "backend.interfaces",
     "backend.interfaces.api",

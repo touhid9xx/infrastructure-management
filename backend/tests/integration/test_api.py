@@ -27,6 +27,7 @@ from backend.tests.conftest import (
     FakeLlm,
     FakeRequestRepository,
     FakeTaskQueue,
+    FakeWiFiDiscovery,
 )
 
 
@@ -42,6 +43,8 @@ class FakeEventStream:
     ) -> AsyncGenerator[tuple[str, Mapping[str, Any]], None]:
         self.calls.append((topics, request_id))
         for topic, event in self.events:
+            if topics and topic not in topics:
+                continue
             if request_id is not None and event.get("request_id") != request_id:
                 continue
             yield topic, event
@@ -65,6 +68,7 @@ def api_client(
     fake_task_queue: FakeTaskQueue,
     fake_drift_repo: FakeDriftRepository,
     fake_llm: FakeLlm,
+    fake_wifi_scanner: FakeWiFiDiscovery,
 ) -> Iterator[TestClient]:
     event_stream = FakeEventStream(
         [
@@ -79,6 +83,10 @@ def api_client(
             (
                 "infra.request.created",
                 {"request_id": "r-2", "state": "PENDING_APPROVAL"},
+            ),
+            (
+                "infra.wifi.client_joined",
+                {"ap_id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", "hostname": "phone-1"},
             ),
         ]
     )
@@ -97,6 +105,7 @@ def api_client(
             metrics_stream=FakeMetricsStream(),
             task_queue=fake_task_queue,
             llm=fake_llm,
+            wifi_scanner=fake_wifi_scanner,
         )
         yield client
 
@@ -321,6 +330,64 @@ def test_assistant_query_blank_prompt_is_422(api_client: TestClient) -> None:
     response = api_client.post("/api/v1/assistant/query", json={"prompt": ""})
     assert response.status_code == 422
     assert response.json()["error"]["code"] == "validation_error"
+
+
+def test_wifi_clients_returns_discovered_clients(
+    api_client: TestClient,
+    fake_inventory_repo: FakeInventoryRepository,
+    fake_wifi_scanner: FakeWiFiDiscovery,
+) -> None:
+    ap = ManagedNode.create(
+        name="ap-01",
+        vendor="cisco_ios",
+        model="Catalyst 9800",
+        tenant_id=TenantId("t1"),
+        mgmt_endpoint="https://ap-01.example.com",
+        capabilities={Capability.WIFI, Capability.NETWORK},
+    )
+    asyncio.run(fake_inventory_repo.save(ap))
+    from backend.domain.entities import WiFiClient
+
+    fake_wifi_scanner.clients = [
+        WiFiClient.create(
+            mac_address="aa:bb:cc:dd:ee:01",
+            ip_address="192.168.10.42",
+            hostname="phone-1",
+            signal_strength=-55,
+            ap_id=ap.id,
+        )
+    ]
+
+    response = api_client.get("/api/v1/wifi/clients")
+
+    assert response.status_code == 200
+    body = response.json()
+    assert len(body) == 1
+    assert body[0]["mac_address"] == "AA:BB:CC:DD:EE:01"
+    assert body[0]["hostname"] == "phone-1"
+    assert body[0]["ap_id"] == str(ap.id)
+
+    by_ap = api_client.get("/api/v1/wifi/clients", params={"ap_id": str(ap.id)})
+    assert by_ap.status_code == 200
+    assert len(by_ap.json()) == 1
+
+
+def test_wifi_clients_unknown_ap_is_404(api_client: TestClient) -> None:
+    response = api_client.get(
+        "/api/v1/wifi/clients", params={"ap_id": "99999999-9999-4999-8999-999999999999"}
+    )
+    assert response.status_code == 404
+    assert response.json()["error"]["code"] == "not_found"
+
+
+def test_wifi_stream_sse_emits_join_events(api_client: TestClient) -> None:
+    response = api_client.get("/api/v1/wifi/stream")
+
+    assert response.status_code == 200
+    assert response.headers["content-type"].startswith("text/event-stream")
+    assert "event: infra.wifi.client_joined" in response.text
+    assert '"hostname": "phone-1"' in response.text
+    assert "infra.request.created" not in response.text
 
 
 async def test_redis_metrics_stream_yields_published_frames() -> None:

@@ -144,8 +144,10 @@ def test_celery_app_registers_tasks_and_beat_schedule(settings: Settings) -> Non
     assert "execute_request" in app.tasks
     assert "reconcile_node" in app.tasks
     assert "reconcile_all_nodes" in app.tasks
+    assert "discover_wifi_all" in app.tasks
     schedule = app.conf.beat_schedule
     assert schedule["reconcile-all-nodes"]["task"] == "reconcile_all_nodes"
+    assert schedule["discover-wifi-clients"]["task"] == "discover_wifi_all"
     assert app.conf.task_serializer == "json"
 
 

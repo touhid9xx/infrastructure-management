@@ -38,9 +38,11 @@ from backend.application.ports import (
     NodeEnumeratorPort,
     RequestRepositoryPort,
     TaskQueuePort,
+    WiFiDiscoveryPort,
 )
 from backend.core.config import Settings
 from backend.infrastructure.drivers.registry import build_default_registry
+from backend.infrastructure.drivers.wifi_scanner.adapter import WiFiScannerAdapter
 from backend.infrastructure.external.celery_queue import CeleryTaskQueue, create_celery_app
 from backend.infrastructure.external.kafka_consumer import DomainEventConsumer
 from backend.infrastructure.external.kafka_producer import KafkaEventBus
@@ -61,6 +63,7 @@ class Container:
     request_repo: RequestRepositoryPort | None = None
     drift_repo: DriftRepositoryPort | None = None
     node_enumerator: NodeEnumeratorPort | None = None
+    wifi_scanner: WiFiDiscoveryPort | None = None
     event_bus: EventBusPort | None = None
     event_stream: EventStreamPort | None = None
     metrics_stream: MetricsStreamPort | None = None
@@ -98,6 +101,7 @@ def build_container(settings: Settings) -> Container:
         request_repo=SqlAlchemyRequestRepository(session_factory),
         drift_repo=SqlAlchemyDriftRepository(session_factory),
         node_enumerator=SnmpNodeEnumerator(),
+        wifi_scanner=WiFiScannerAdapter(simulation=settings.wifi_scanner_simulation),
         event_bus=KafkaEventBus(settings.kafka_bootstrap_servers),
         event_stream=DomainEventConsumer(settings.kafka_bootstrap_servers),
         metrics_stream=RedisMetricsStream(redis_client),

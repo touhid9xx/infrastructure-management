@@ -16,12 +16,14 @@ from uuid import UUID
 
 from celery import Celery
 
+from backend.application.use_cases.discover_wifi import DiscoverWiFiUseCase
 from backend.application.use_cases.execute_request import ExecuteRequestUseCase
 from backend.application.use_cases.reconcile_node import ReconcileNodeUseCase
 from backend.composition.container import Container, build_container
 from backend.core.config import Settings, load_settings
 from backend.core.logging import configure_logging, get_logger
 from backend.core.metrics import observe_provisioning_duration, record_drift_findings
+from backend.domain.value_objects import Capability
 from backend.infrastructure.external.celery_queue import create_celery_app, register_tasks
 
 logger = get_logger(__name__)
@@ -77,6 +79,25 @@ async def reconcile_all_nodes(container: Container) -> dict[str, Any]:
     return {"nodes": len(nodes), "succeeded": succeeded, "findings_created": total}
 
 
+async def discover_all_wifi(container: Container) -> dict[str, Any]:
+    """Beat entry: scan every Wi-Fi-capable AP, emitting join/left events."""
+    inventory = _require(container.inventory_repo, "inventory_repo")
+    scanner = _require(container.wifi_scanner, "wifi_scanner")
+    use_case = DiscoverWiFiUseCase(inventory, scanner, container.event_bus, container.cache)
+    nodes = await inventory.list(capability=Capability.WIFI)
+    joined = 0
+    left = 0
+    for node in nodes:
+        try:
+            result = await use_case(node.id)
+        except Exception:  # noqa: BLE001 - one bad AP must not stop the sweep
+            logger.warning("wifi_discovery_failed node=%s", node.name, exc_info=True)
+            continue
+        joined += len(result.joined)
+        left += len(result.left)
+    return {"access_points": len(nodes), "joined": joined, "left": left}
+
+
 def build_celery_app(settings: Settings | None = None) -> Celery:
     resolved = settings or load_settings()
     configure_logging(resolved.log_level)
@@ -105,8 +126,15 @@ def build_celery_app(settings: Settings | None = None) -> Celery:
         finally:
             await container.dispose()
 
+    async def _discover_all() -> dict[str, Any]:
+        container = build_worker_container(resolved)
+        try:
+            return await discover_all_wifi(container)
+        finally:
+            await container.dispose()
+
     app = create_celery_app(resolved.redis_broker_url, resolved.redis_broker_url)
-    register_tasks(app, _execute, _reconcile, _reconcile_all)
+    register_tasks(app, _execute, _reconcile, _reconcile_all, _discover_all)
     return app
 
 

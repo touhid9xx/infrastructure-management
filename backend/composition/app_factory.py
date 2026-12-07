@@ -20,6 +20,7 @@ from backend.interfaces.api.v1.routes_health import router as health_router
 from backend.interfaces.api.v1.routes_inventory import router as inventory_router
 from backend.interfaces.api.v1.routes_requests import router as requests_router
 from backend.interfaces.api.v1.routes_stream import router as stream_router
+from backend.interfaces.api.v1.routes_wifi import router as wifi_router
 from backend.interfaces.errors import register_exception_handlers
 from backend.interfaces.middleware.request_id import RequestIdMiddleware
 
@@ -54,6 +55,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 "name": "assistant",
                 "description": "Advisory LLM proposals — never execute directly.",
             },
+            {
+                "name": "wifi",
+                "description": "Wi-Fi client discovery and live join/leave stream.",
+            },
         ],
     )
     app.state.settings = resolved
@@ -74,6 +79,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(inventory_router)
     app.include_router(requests_router)
     app.include_router(stream_router)
+    app.include_router(wifi_router)
 
     Instrumentator().instrument(app).expose(app, endpoint="/metrics", include_in_schema=False)
     return app

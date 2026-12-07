@@ -9,6 +9,7 @@ from typing import Any, cast
 from fastapi import Request
 
 from backend.application.ports import (
+    CachePort,
     DriftRepositoryPort,
     EventBusPort,
     EventStreamPort,
@@ -17,6 +18,7 @@ from backend.application.ports import (
     MetricsStreamPort,
     RequestRepositoryPort,
     TaskQueuePort,
+    WiFiDiscoveryPort,
 )
 from backend.core.config import Settings
 
@@ -66,6 +68,20 @@ def get_drift_repo(request: Request) -> DriftRepositoryPort:
     if repo is None:
         raise RuntimeError("drift_repo not wired on container")
     return cast(DriftRepositoryPort, repo)
+
+
+def get_cache(request: Request) -> CachePort:
+    cache: Any = getattr(get_container(request), "cache", None)
+    if cache is None:
+        raise RuntimeError("cache not wired on container")
+    return cast(CachePort, cache)
+
+
+def get_wifi_scanner(request: Request) -> WiFiDiscoveryPort:
+    scanner: Any = getattr(get_container(request), "wifi_scanner", None)
+    if scanner is None:
+        raise RuntimeError("wifi_scanner not wired on container")
+    return cast(WiFiDiscoveryPort, scanner)
 
 
 def get_llm(request: Request) -> LlmPort:
