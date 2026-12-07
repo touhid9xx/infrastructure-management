@@ -24,7 +24,13 @@ from backend.domain.entities import (
     NodeRelationship,
     ProvisioningRequest,
 )
-from backend.domain.value_objects import Capability, DriftSeverity, Intent, TenantId
+from backend.domain.value_objects import (
+    Capability,
+    DriftSeverity,
+    Intent,
+    ProposedIntent,
+    TenantId,
+)
 
 
 @pytest.fixture()
@@ -182,13 +188,20 @@ class FakeDriverRegistry:
 
 
 class FakeLlm:
-    def __init__(self, intent: Intent | None = None) -> None:
-        self.intent = intent or Intent.from_dict({"vlan_id": 42})
+    def __init__(self, proposal: ProposedIntent | None = None) -> None:
+        self.proposal = proposal or ProposedIntent(
+            capability=Capability.NETWORK,
+            vendor="cisco_ios",
+            action="create_vlan",
+            intent=Intent.from_dict({"vlan_id": 42}),
+            rationale="Stub proposal from FakeLlm.",
+            model_version="fake-llm",
+        )
         self.prompts: list[str] = []
 
-    async def propose_intent(self, prompt: str) -> Intent:
+    async def propose_intent(self, prompt: str) -> ProposedIntent:
         self.prompts.append(prompt)
-        return self.intent
+        return self.proposal
 
 
 @pytest.fixture()

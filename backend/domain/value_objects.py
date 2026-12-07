@@ -91,6 +91,19 @@ class RelationshipType(StrEnum):
 
 
 @dataclass(frozen=True)
+class ProposedIntent:
+    """Structured LLM proposal (advisory only, rule 32): the caller must
+    still submit it through the normal request pipeline to execute."""
+
+    capability: Capability
+    vendor: str
+    action: str
+    intent: Intent
+    rationale: str = ""
+    model_version: str = ""
+
+
+@dataclass(frozen=True)
 class Intent:
     """Vendor-neutral provisioning intent (action parameters).
 

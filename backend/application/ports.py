@@ -22,6 +22,7 @@ from backend.domain.value_objects import (
     Capability,
     DriftSeverity,
     Intent,
+    ProposedIntent,
     RequestState,
     TenantId,
 )
@@ -140,7 +141,7 @@ class DriverRegistryPort(Protocol):
 
 
 class LlmPort(Protocol):
-    """Advisory-only LLM (Ollama qwen2). Returns a ProposedIntent-shaped
-    Intent; execution always re-enters submit_request/approve_request."""
+    """Advisory-only LLM (Ollama qwen2). Returns a structured ProposedIntent;
+    execution always re-enters submit_request/approve_request (rule 32)."""
 
-    async def propose_intent(self, prompt: str) -> Intent: ...
+    async def propose_intent(self, prompt: str) -> ProposedIntent: ...

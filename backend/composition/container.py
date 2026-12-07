@@ -6,7 +6,7 @@ B3 wiring state:
   - event_bus / event_stream: REAL Kafka adapters (producer + consumer)
   - driver_registry: REAL registry (B5 drivers; live transports bind in DOCKER-D)
   - task_queue: REAL Celery queue (Redis broker DB 1; worker in Docker, B6)
-  - llm=None              -> Ollama adapter lands with the assistant stage
+  - llm: REAL Ollama adapter (advisory only; degrades to 503 envelope when down)
 
 No module outside composition/ may call redis.Redis(...), Celery(...),
 KafkaProducer(...), or instantiate a vendor driver directly.
@@ -44,6 +44,7 @@ from backend.infrastructure.drivers.registry import build_default_registry
 from backend.infrastructure.external.celery_queue import CeleryTaskQueue, create_celery_app
 from backend.infrastructure.external.kafka_consumer import DomainEventConsumer
 from backend.infrastructure.external.kafka_producer import KafkaEventBus
+from backend.infrastructure.external.ollama_llm import OllamaLlmAdapter
 from backend.infrastructure.external.redis_metrics import RedisMetricsStream
 from backend.infrastructure.external.snmp_poller import SnmpNodeEnumerator
 from backend.infrastructure.repositories.redis_cache import RedisCache
@@ -104,7 +105,12 @@ def build_container(settings: Settings) -> Container:
             create_celery_app(settings.redis_broker_url, settings.redis_broker_url)
         ),
         driver_registry=build_default_registry(settings.vendor_transport),
-        llm=None,
+        llm=OllamaLlmAdapter(
+            settings.ollama_base_url,
+            model_fast=settings.ollama_model_fast,
+            model_deep=settings.ollama_model_deep,
+            timeout_seconds=settings.ollama_timeout_seconds,
+        ),
         session_factory=session_factory,
         redis_client=redis_client,
         engine=engine,

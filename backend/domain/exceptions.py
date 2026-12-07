@@ -47,3 +47,10 @@ class DriftError(DomainError):
 class EventStreamError(DomainError):
     code = "event_stream_error"
     status_code = 502
+
+
+class LlmUnavailableError(DomainError):
+    """Advisory LLM unreachable/misconfigured — route degrades to 503."""
+
+    code = "llm_unavailable"
+    status_code = 503

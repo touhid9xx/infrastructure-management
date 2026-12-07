@@ -24,6 +24,7 @@ from backend.tests.conftest import (
     FakeDriftRepository,
     FakeEventBus,
     FakeInventoryRepository,
+    FakeLlm,
     FakeRequestRepository,
     FakeTaskQueue,
 )
@@ -63,6 +64,7 @@ def api_client(
     fake_event_bus: FakeEventBus,
     fake_task_queue: FakeTaskQueue,
     fake_drift_repo: FakeDriftRepository,
+    fake_llm: FakeLlm,
 ) -> Iterator[TestClient]:
     event_stream = FakeEventStream(
         [
@@ -94,6 +96,7 @@ def api_client(
             event_stream=event_stream,
             metrics_stream=FakeMetricsStream(),
             task_queue=fake_task_queue,
+            llm=fake_llm,
         )
         yield client
 
@@ -295,6 +298,29 @@ def test_stream_metrics_sse(api_client: TestClient) -> None:
     assert response.status_code == 200
     assert "event: metrics" in response.text
     assert '"capability": "net"' in response.text
+
+
+def test_assistant_query_returns_advisory_proposal(api_client: TestClient) -> None:
+    response = api_client.post(
+        "/api/v1/assistant/query",
+        json={"prompt": "create prod vlan 42", "tenant_id": "t1"},
+    )
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["advisory_only"] is True
+    proposal = body["proposal"]
+    assert proposal["capability"] == "net"
+    assert proposal["vendor"] == "cisco_ios"
+    assert proposal["action"] == "create_vlan"
+    assert proposal["intent"] == {"vlan_id": 42}
+    assert "execute" not in body["proposal"]
+
+
+def test_assistant_query_blank_prompt_is_422(api_client: TestClient) -> None:
+    response = api_client.post("/api/v1/assistant/query", json={"prompt": ""})
+    assert response.status_code == 422
+    assert response.json()["error"]["code"] == "validation_error"
 
 
 async def test_redis_metrics_stream_yields_published_frames() -> None:

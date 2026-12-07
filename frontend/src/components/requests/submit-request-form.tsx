@@ -10,6 +10,7 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { capabilitySchema } from "@/lib/api/inventory";
 import { useSubmitRequest } from "@/lib/api/requests";
+import { useUiStore } from "@/stores/ui-store";
 
 /** Intent is entered as JSON text; parsed here so the API only ever sees an object. */
 const intentJsonSchema = z
@@ -72,6 +73,21 @@ export function SubmitRequestForm() {
       idempotency_key: "",
     },
   });
+
+  // Assistant handoff (F7): apply a ProposedIntent prefill once, then clear it.
+  const requestPrefill = useUiStore((state) => state.requestPrefill);
+  const setRequestPrefill = useUiStore((state) => state.setRequestPrefill);
+  useEffect(() => {
+    if (!requestPrefill) {
+      return;
+    }
+    setValue("capability", requestPrefill.capability as FormValues["capability"]);
+    setValue("vendor", requestPrefill.vendor);
+    setValue("action", requestPrefill.action);
+    setValue("intent_json", JSON.stringify(requestPrefill.intent, null, 2));
+    setRequestPrefill(null);
+    toast.success("Assistant proposal applied — review and submit");
+  }, [requestPrefill, setValue, setRequestPrefill]);
 
   // Mint the idempotency key client-side after mount (avoids SSR mismatch).
   useEffect(() => {

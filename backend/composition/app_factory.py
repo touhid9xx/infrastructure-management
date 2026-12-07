@@ -14,6 +14,7 @@ from prometheus_fastapi_instrumentator import Instrumentator
 from backend.composition.lifespan import lifespan
 from backend.core.config import Settings, load_settings
 from backend.core.logging import configure_logging
+from backend.interfaces.api.v1.routes_assistant import router as assistant_router
 from backend.interfaces.api.v1.routes_drift import router as drift_router
 from backend.interfaces.api.v1.routes_health import router as health_router
 from backend.interfaces.api.v1.routes_inventory import router as inventory_router
@@ -49,6 +50,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 "name": "stream",
                 "description": "Server-Sent Events: live metrics and domain events.",
             },
+            {
+                "name": "assistant",
+                "description": "Advisory LLM proposals — never execute directly.",
+            },
         ],
     )
     app.state.settings = resolved
@@ -64,6 +69,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     register_exception_handlers(app)
     app.include_router(health_router)
+    app.include_router(assistant_router)
     app.include_router(drift_router)
     app.include_router(inventory_router)
     app.include_router(requests_router)

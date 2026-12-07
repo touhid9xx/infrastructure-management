@@ -3,6 +3,7 @@ import type { ReactNode } from "react";
 import { Network } from "lucide-react";
 
 import { AppNav } from "@/components/app-nav";
+import { AssistantDrawer } from "@/components/assistant/assistant-drawer";
 import { Providers } from "@/components/providers";
 import { ThemeToggle } from "@/components/theme-toggle";
 
@@ -32,7 +33,10 @@ export default function RootLayout({ children }: { children: ReactNode }) {
                   </span>
                 </span>
               </div>
-              <ThemeToggle />
+              <div className="flex items-center gap-2">
+                <AssistantDrawer />
+                <ThemeToggle />
+              </div>
             </div>
           </header>
           <div className="mx-auto flex w-full max-w-7xl">

@@ -13,6 +13,7 @@ from backend.application.ports import (
     EventBusPort,
     EventStreamPort,
     InventoryRepositoryPort,
+    LlmPort,
     MetricsStreamPort,
     RequestRepositoryPort,
     TaskQueuePort,
@@ -65,6 +66,13 @@ def get_drift_repo(request: Request) -> DriftRepositoryPort:
     if repo is None:
         raise RuntimeError("drift_repo not wired on container")
     return cast(DriftRepositoryPort, repo)
+
+
+def get_llm(request: Request) -> LlmPort:
+    llm: Any = getattr(get_container(request), "llm", None)
+    if llm is None:
+        raise RuntimeError("llm not wired on container")
+    return cast(LlmPort, llm)
 
 
 def get_task_queue(request: Request) -> TaskQueuePort | None:
