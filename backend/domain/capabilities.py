@@ -12,7 +12,15 @@ from __future__ import annotations
 
 from typing import Protocol, runtime_checkable
 
-from backend.domain.entities import BlockVolume, FileShare, Package, Service, Vlan, Vm
+from backend.domain.entities import (
+    BlockVolume,
+    FileShare,
+    Package,
+    Service,
+    Vlan,
+    Vm,
+    WiFiClient,
+)
 from backend.domain.value_objects import Capability
 
 __all__ = [
@@ -22,6 +30,7 @@ __all__ = [
     "FileStorageCapable",
     "NetworkCapable",
     "OsCapable",
+    "WiFiCapable",
 ]
 
 
@@ -49,3 +58,10 @@ class FileStorageCapable(Protocol):
 class OsCapable(Protocol):
     services: tuple[Service, ...]
     packages: tuple[Package, ...]
+
+
+@runtime_checkable
+class WiFiCapable(Protocol):
+    """A node (access point) that can list currently associated clients."""
+
+    def list_connected_clients(self) -> list[WiFiClient]: ...

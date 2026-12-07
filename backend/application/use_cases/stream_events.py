@@ -13,6 +13,10 @@ from typing import Any
 
 from backend.application.ports import EventStreamPort
 from backend.application.use_cases.approve_request import REQUEST_APPROVED_TOPIC
+from backend.application.use_cases.discover_wifi import (
+    WIFI_CLIENT_JOINED_TOPIC,
+    WIFI_CLIENT_LEFT_TOPIC,
+)
 from backend.application.use_cases.reject_request import REQUEST_REJECTED_TOPIC
 from backend.application.use_cases.submit_request import REQUEST_CREATED_TOPIC
 
@@ -23,6 +27,8 @@ DEFAULT_TOPICS: tuple[str, ...] = (
     REQUEST_APPROVED_TOPIC,
     REQUEST_REJECTED_TOPIC,
     DRIFT_DETECTED_TOPIC,
+    WIFI_CLIENT_JOINED_TOPIC,
+    WIFI_CLIENT_LEFT_TOPIC,
 )
 
 

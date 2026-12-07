@@ -23,6 +23,7 @@ from backend.domain.entities import (
     ManagedNode,
     NodeRelationship,
     ProvisioningRequest,
+    WiFiClient,
 )
 from backend.domain.value_objects import (
     Capability,
@@ -167,6 +168,18 @@ class FakeEventBus:
         self.published.append((topic, dict(event)))
 
 
+class FakeWiFiDiscovery:
+    """WiFiDiscoveryPort fake: `clients` is whatever the test last set."""
+
+    def __init__(self, clients: list[WiFiClient] | None = None) -> None:
+        self.clients: list[WiFiClient] = list(clients or [])
+        self.scan_calls: list[UUID] = []
+
+    async def scan(self, ap_node: ManagedNode) -> list[WiFiClient]:
+        self.scan_calls.append(ap_node.id)
+        return list(self.clients)
+
+
 class FakeTaskQueue:
     def __init__(self) -> None:
         self.enqueued: list[tuple[str, dict[str, Any]]] = []
@@ -227,6 +240,11 @@ def fake_cache() -> FakeCache:
 @pytest.fixture()
 def fake_event_bus() -> FakeEventBus:
     return FakeEventBus()
+
+
+@pytest.fixture()
+def fake_wifi_scanner() -> FakeWiFiDiscovery:
+    return FakeWiFiDiscovery()
 
 
 @pytest.fixture()

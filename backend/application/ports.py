@@ -17,6 +17,7 @@ from backend.domain.entities import (
     ManagedNode,
     NodeRelationship,
     ProvisioningRequest,
+    WiFiClient,
 )
 from backend.domain.value_objects import (
     Capability,
@@ -80,6 +81,13 @@ class NodeEnumeratorPort(Protocol):
     """
 
     async def enumerate(self, node: ManagedNode) -> dict[str, Any]: ...
+
+
+class WiFiDiscoveryPort(Protocol):
+    """Scans an access point and returns its currently associated clients
+    (adapter lands in B9; stubbed in B8 tests)."""
+
+    async def scan(self, ap_node: ManagedNode) -> builtins.list[WiFiClient]: ...
 
 
 class CachePort(Protocol):

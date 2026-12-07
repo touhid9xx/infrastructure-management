@@ -45,9 +45,22 @@ def test_capability_enum_values_match_persisted_strings() -> None:
         "san",
         "nas",
         "os",
+        "wifi",
     ]
     assert NodeStatus.UP.value == "up"
     assert NodeStatus.UNREACHABLE.value == "unreachable"
+
+
+def test_wifi_capable_protocol_is_structural() -> None:
+    from backend.domain.capabilities import WiFiCapable
+    from backend.domain.entities import WiFiClient
+
+    class ApView:
+        def list_connected_clients(self) -> list[WiFiClient]:
+            return []
+
+    assert isinstance(ApView(), WiFiCapable)
+    assert not isinstance(object(), WiFiCapable)
 
 
 def test_node_with_multiple_capabilities_reports_each() -> None:

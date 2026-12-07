@@ -10,6 +10,8 @@ Persistence mapping lives in infrastructure/repositories/.
 from __future__ import annotations
 
 import dataclasses
+import ipaddress
+import re
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from uuid import UUID, uuid4
@@ -244,6 +246,57 @@ class DriftFinding:
     def resolve(self) -> None:
         if self.resolved_at is None:
             self.resolved_at = datetime.now(UTC)
+
+
+_MAC_RE = re.compile(r"^([0-9A-Fa-f]{2}:){5}[0-9A-Fa-f]{2}$")
+
+
+def normalize_mac(value: str) -> str:
+    if not _MAC_RE.match(value.strip()):
+        raise ValidationError(f"invalid mac_address: {value!r}")
+    return value.strip().upper()
+
+
+@dataclass(frozen=True)
+class WiFiClient:
+    """A device associated with a Wi-Fi access point (discovery snapshot)."""
+
+    mac_address: str
+    ip_address: str
+    hostname: str
+    connected_at: datetime
+    signal_strength: int
+    ap_id: UUID
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "mac_address", normalize_mac(self.mac_address))
+        try:
+            ipaddress.IPv4Address(self.ip_address)
+        except ValueError as exc:
+            raise ValidationError(f"invalid ip_address: {self.ip_address!r}") from exc
+        _require_non_empty(self.hostname, "hostname")
+        if isinstance(self.signal_strength, bool) or not (-100 <= self.signal_strength <= 0):
+            raise ValidationError("signal_strength must be an integer in [-100, 0] dBm")
+
+    @classmethod
+    def create(
+        cls,
+        *,
+        mac_address: str,
+        ip_address: str,
+        hostname: str,
+        signal_strength: int,
+        ap_id: UUID,
+        connected_at: datetime | None = None,
+    ) -> WiFiClient:
+        return cls(
+            mac_address=mac_address,
+            ip_address=ip_address,
+            hostname=hostname,
+            connected_at=connected_at or datetime.now(UTC),
+            signal_strength=signal_strength,
+            ap_id=ap_id,
+        )
 
 
 @dataclass(frozen=True)

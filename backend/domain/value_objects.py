@@ -46,7 +46,8 @@ class ResourceId:
 
 
 class Capability(StrEnum):
-    """Persisted values match the §8 tables: net|compute|san|nas|os.
+    """Persisted values match the §8 tables: net|compute|san|nas|os
+    (plus wifi, added by the Wi-Fi extension — a node can carry several).
 
     Lives here (not capabilities.py) so entities can type capability sets
     without a capabilities<->entities import cycle; capabilities.py
@@ -58,6 +59,7 @@ class Capability(StrEnum):
     BLOCK_STORAGE = "san"
     FILE_STORAGE = "nas"
     OS = "os"
+    WIFI = "wifi"
 
 
 class RequestState(StrEnum):
