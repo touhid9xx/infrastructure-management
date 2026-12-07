@@ -4,7 +4,6 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { motion } from "framer-motion";
 import { Bot, Send, Sparkles } from "lucide-react";
-import { toast } from "sonner";
 
 import { CapabilityChips } from "@/components/inventory/capability-chips";
 import { Button } from "@/components/ui/button";
@@ -16,6 +15,7 @@ import {
   SheetTitle,
 } from "@/components/ui/sheet";
 import { useAssistantQuery, type ProposedIntent } from "@/lib/api/assistant";
+import { toastActionError } from "@/lib/toast";
 import { proposalToPrefill, useUiStore } from "@/stores/ui-store";
 
 /**
@@ -41,7 +41,7 @@ export function AssistantDrawer() {
       const result = await queryAssistant.mutateAsync(trimmed);
       setProposal(result.proposal);
     } catch (cause) {
-      toast.error(cause instanceof Error ? cause.message : "Assistant unavailable");
+      toastActionError("Assistant query", cause);
     }
   };
 
@@ -64,7 +64,7 @@ export function AssistantDrawer() {
         onClick={() => setOpen(true)}
       >
         <Bot aria-hidden="true" />
-        Assistant
+        <span className="hidden sm:inline">Assistant</span>
       </Button>
 
       <Sheet open={open} onOpenChange={setOpen}>

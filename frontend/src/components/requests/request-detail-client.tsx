@@ -1,7 +1,6 @@
 "use client";
 
 import { AlertTriangle, Check, LoaderCircle, RotateCcw } from "lucide-react";
-import { toast } from "sonner";
 
 import { StateBadge } from "@/components/requests/state-badge";
 import { Button } from "@/components/ui/button";
@@ -12,6 +11,7 @@ import {
   type ProvisioningRequest,
   type RequestState,
 } from "@/lib/api/requests";
+import { toastActionError, toastRequestApproved, toastRequestRejected } from "@/lib/toast";
 import { cn } from "@/lib/utils";
 
 const FLOW_STATES: RequestState[] = [
@@ -40,7 +40,9 @@ function Stepper({ state }: { state: RequestState }) {
     FLOW_STATES.map((flowState, index) => ({
       label: FLOW_LABELS[flowState] ?? flowState,
       stepState:
-        index < currentIndex || (isErrorTerminal && index < Math.max(currentIndex, 0))
+        state === "COMPLETED" ||
+        index < currentIndex ||
+        (isErrorTerminal && index < Math.max(currentIndex, 0))
           ? "done"
           : index === currentIndex && !isErrorTerminal
             ? "current"
@@ -181,18 +183,18 @@ export function RequestDetailClient({ id }: { id: string }) {
   const onApprove = async (): Promise<void> => {
     try {
       const result = await approve.mutateAsync({ id: data.id, approver: APPROVER });
-      toast.success(`Request approved — state ${result.state}`);
+      toastRequestApproved(result.state);
     } catch (cause) {
-      toast.error(cause instanceof Error ? cause.message : "Approval failed");
+      toastActionError("Approval", cause);
     }
   };
 
   const onReject = async (): Promise<void> => {
     try {
       const result = await reject.mutateAsync({ id: data.id, approver: APPROVER });
-      toast.success(`Request rejected — state ${result.state}`);
+      toastRequestRejected(result.state);
     } catch (cause) {
-      toast.error(cause instanceof Error ? cause.message : "Rejection failed");
+      toastActionError("Rejection", cause);
     }
   };
 

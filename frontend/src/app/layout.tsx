@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import type { ReactNode } from "react";
+import Link from "next/link";
 import { Network } from "lucide-react";
 
 import { AppNav } from "@/components/app-nav";
@@ -39,6 +40,25 @@ export default function RootLayout({ children }: { children: ReactNode }) {
               </div>
             </div>
           </header>
+          <nav
+            aria-label="Primary mobile"
+            className="flex gap-1 overflow-x-auto border-b border-border px-4 py-2 lg:hidden"
+          >
+            {[
+              { label: "Dashboard", href: "/" },
+              { label: "Inventory", href: "/inventory" },
+              { label: "Requests", href: "/requests" },
+              { label: "Drift", href: "/drift" },
+            ].map((item) => (
+              <Link
+                key={item.href}
+                href={item.href}
+                className="rounded-full bg-muted px-3 py-1 text-sm font-medium whitespace-nowrap text-muted-foreground transition-colors hover:bg-accent/60 hover:text-foreground"
+              >
+                {item.label}
+              </Link>
+            ))}
+          </nav>
           <div className="mx-auto flex w-full max-w-7xl">
             <aside className="sticky top-16 hidden h-[calc(100vh-4rem)] w-56 shrink-0 border-r border-border lg:block">
               <AppNav />

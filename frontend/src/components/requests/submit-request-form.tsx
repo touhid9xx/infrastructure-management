@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import * as z from "zod";
-import { toast } from "sonner";
+import { toastActionError, toastPrefillApplied, toastRequestSubmitted } from "@/lib/toast";
 
 import { Button } from "@/components/ui/button";
 import { capabilitySchema } from "@/lib/api/inventory";
@@ -86,7 +86,7 @@ export function SubmitRequestForm() {
     setValue("action", requestPrefill.action);
     setValue("intent_json", JSON.stringify(requestPrefill.intent, null, 2));
     setRequestPrefill(null);
-    toast.success("Assistant proposal applied — review and submit");
+    toastPrefillApplied();
   }, [requestPrefill, setValue, setRequestPrefill]);
 
   // Mint the idempotency key client-side after mount (avoids SSR mismatch).
@@ -101,7 +101,7 @@ export function SubmitRequestForm() {
     try {
       intent = JSON.parse(values.intent_json) as Record<string, unknown>;
     } catch {
-      toast.error("Intent is not valid JSON");
+      toastActionError("Intent", new Error("Intent is not valid JSON"));
       return;
     }
     try {
@@ -114,10 +114,10 @@ export function SubmitRequestForm() {
         intent,
         idempotency_key: values.idempotency_key,
       });
-      toast.success(`Request ${result.request_id} submitted`);
+      toastRequestSubmitted(result.request_id);
       router.push(`/requests/${result.request_id}`);
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : "Submission failed");
+      toastActionError("Submission", error);
     }
   });
 

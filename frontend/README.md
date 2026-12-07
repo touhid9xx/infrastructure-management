@@ -46,3 +46,18 @@ components out of `page.js`, so the marker lives in `index.html`).
 State rules: server state in TanStack Query (key factories per resource, e.g.
 `healthKeys`), UI state in Zustand (`src/stores/ui-store.ts`), forms via
 react-hook-form + zod (from F4).
+
+## F8 polish
+
+- Error boundaries: `src/app/error.tsx` (segment, retry via `reset()`),
+  `src/app/global-error.tsx` (layout-level fallback, inline styles), and a
+  custom `src/app/not-found.tsx` — every async surface also has explicit
+  loading/error+retry/empty states in its panel component.
+- Toast consistency: all user-facing outcomes go through
+  `src/lib/toast.ts` helpers (submitted/approved/rejected, drift
+  accepted/enforced, prefill applied, uniform error surfacing).
+- Responsive: mobile nav row under the header (sidebar is `lg`-only),
+  horizontally scrollable tables/tabs, icon-only assistant button on small
+  screens.
+- `e2e/journey.spec.ts`: inventory → node → submit → approve → provisioned
+  → drift enforce/accept end-to-end over one stateful API mock.

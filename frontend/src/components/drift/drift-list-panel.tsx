@@ -1,10 +1,10 @@
 "use client";
 
 import { AlertTriangle, Inbox, RotateCcw } from "lucide-react";
-import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
 import { useDriftList, useResolveDrift, type DriftResolution } from "@/lib/api/drift";
+import { toastActionError, toastDriftAccepted, toastDriftEnforced } from "@/lib/toast";
 import { cn } from "@/lib/utils";
 
 const SEVERITY_ACCENT: Record<string, string> = {
@@ -32,14 +32,12 @@ export function DriftListPanel() {
     try {
       const result = await resolve.mutateAsync({ id, resolution });
       if (resolution === "accept_actual") {
-        toast.success("Drift accepted — finding resolved");
+        toastDriftAccepted();
       } else if (result.provisioning_request_id) {
-        toast.success(
-          `Enforcement request ${result.provisioning_request_id} created`,
-        );
+        toastDriftEnforced(result.provisioning_request_id);
       }
     } catch (cause) {
-      toast.error(cause instanceof Error ? cause.message : "Drift action failed");
+      toastActionError("Drift action", cause);
     }
   };
 
