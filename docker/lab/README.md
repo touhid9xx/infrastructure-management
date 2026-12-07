@@ -69,6 +69,40 @@ docker compose -f docker/lab/snmp-compose.yml down
 docker compose -f docker-compose.prod.yml down
 ```
 
+## D2 — Wi-Fi client simulator
+
+Two ways to drive join/leave events into the live UI:
+
+```powershell
+# PowerShell wrapper (backend venv python + confluent-kafka), repo root:
+.\docker\lab\simulate_wifi_client.ps1 -Cycles 3 -IntervalSeconds 5
+# Watch http://localhost:3000/wifi-clients update live (prepend/remove + toasts).
+```
+
+```powershell
+# Containerised, periodic (profile-gated in the root/prod compose):
+docker compose --profile wifi-lab up -d wifi-client-sim
+docker compose logs -f wifi-client-sim
+docker compose --profile wifi-lab down   # stop simulator (profile services stop with it)
+```
+
+Both publish the exact B8 payload shape to `infra.wifi.client_joined` /
+`client_left` on Kafka; the F10 page consumes them via
+`GET /api/v1/wifi/stream` (and `GET /api/v1/wifi/clients` for the initial list).
+
+Kafka networking note (learned live in D2): the broker advertises a single
+listener (`PLAINTEXT kafka:9092`) with RF=1 offsets/transaction topics —
+dual-advertised listeners and RF=3 defaults both silently break consumer
+groups on a single broker. Host-side clients (native simulator, native
+uvicorn in dev mode) resolve `kafka` via a one-time hosts entry in an
+admin PowerShell:
+
+```powershell
+Add-Content C:\Windows\System32\drivers\etc\hosts "`n127.0.0.1 kafka"
+```
+
+Container clients (api, worker, simulator) need no hosts entry.
+
 ## Honest limitations
 
 - Vendor transports are **simulation** clients in prod compose

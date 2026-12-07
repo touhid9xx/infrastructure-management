@@ -58,16 +58,23 @@ services:
       KAFKA_PROCESS_ROLES: "broker,controller"
       KAFKA_CONTROLLER_QUORUM_VOTERS: "1@kafka:9093"
       CLUSTER_ID: "MkU3OEVBNTcwNTJENDM2Qk"
-      # Host listener on container 19092 (duplicate listener ports are illegal);
-      # host clients publish 9092:19092, container clients use kafka:9092.
-      KAFKA_LISTENERS: "PLAINTEXT://:9092,CONTROLLER://:9093,PLAINTEXT_HOST://:19092"
-      KAFKA_ADVERTISED_LISTENERS: "PLAINTEXT://kafka:9092,PLAINTEXT_HOST://localhost:9092"
-      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: "CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT,PLAINTEXT_HOST:PLAINTEXT"
+      # Single advertised listener (PLAINTEXT kafka:9092): a second advertised
+      # localhost listener poisons metadata routing for container clients
+      # (verified live in D2). Host clients reach kafka:9092 via a one-time
+      # `127.0.0.1 kafka` hosts entry (see docker/lab/README.md).
+      KAFKA_LISTENERS: "PLAINTEXT://:9092,CONTROLLER://:9093"
+      KAFKA_ADVERTISED_LISTENERS: "PLAINTEXT://kafka:9092"
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: "CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT"
       KAFKA_INTER_BROKER_LISTENER_NAME: "PLAINTEXT"
       KAFKA_CONTROLLER_LISTENER_NAMES: "CONTROLLER"
       KAFKA_AUTO_CREATE_TOPICS_ENABLE: "true"
+      # Single-broker KRaft: offsets/transaction topics must use RF=1 or
+      # consumer groups can never join (verified live in D2).
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: "1"
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: "1"
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: "1"
     ports:
-      - "9092:19092"
+      - "9092:9092"
     volumes:
       - kafka_data:/var/lib/kafka/data
     healthcheck:
@@ -190,6 +197,23 @@ services:
       - ./docker/lab/snmp-data/router:/usr/local/snmpsim/data:ro
     ports:
       - "16163:161/udp"
+    networks:
+      - infra-net
+
+  # Periodic Wi-Fi join/leave simulator (DOCKER-D2, opt-in profile).
+  wifi-client-sim:
+    build:
+      context: ./docker/lab
+      dockerfile: wifi-client/Dockerfile
+    profiles: ["wifi-lab"]
+    environment:
+      KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+      WIFI_AP_ID: ${WIFI_AP_ID:-aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa}
+      SIM_CYCLES: ${SIM_CYCLES:-0}
+      SIM_INTERVAL: ${SIM_INTERVAL:-10}
+    depends_on:
+      kafka:
+        condition: service_healthy
     networks:
       - infra-net
 
