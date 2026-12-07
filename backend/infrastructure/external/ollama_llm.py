@@ -43,7 +43,7 @@ class OllamaLlmAdapter:
         base_url: str,
         model_fast: str = "qwen2:1.5b",
         model_deep: str = "qwen2:7b",
-        timeout_seconds: float = 30.0,
+        timeout_seconds: float = 120.0,
     ) -> None:
         self._base_url = base_url.rstrip("/")
         self._model_fast = model_fast
@@ -63,7 +63,8 @@ class OllamaLlmAdapter:
             "prompt": _PROMPT_TEMPLATE.format(prompt=prompt),
             "stream": False,
             "format": "json",
-            "options": {"temperature": 0},
+            "keep_alive": "30m",
+            "options": {"temperature": 0, "num_predict": 256},
         }
         try:
             body = await asyncio.to_thread(self._generate, payload)

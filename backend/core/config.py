@@ -42,7 +42,9 @@ class Settings(BaseSettings):
     ollama_base_url: str = "http://localhost:11434"
     ollama_model_fast: str = "qwen2:1.5b"  # on-path summarisation/extraction
     ollama_model_deep: str = "qwen2:7b"  # offline-style analysis prompts
-    ollama_timeout_seconds: float = Field(default=30.0, gt=0, le=120)
+    # Cold model load on CPU can exceed 30s (verified live in H1); 120s gives
+    # first-load/generation headroom while still bounding a wedged request.
+    ollama_timeout_seconds: float = Field(default=120.0, gt=0, le=120)
 
     # Vendor driver transport: "unavailable" (fail loudly; live transports
     # bind in DOCKER-D) or "simulation" (canned-success simulator clients
